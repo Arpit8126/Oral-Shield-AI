@@ -3,218 +3,154 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    background-color: black;
-    color: white;
+  html, body {
+    font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #F6F6F6;
+    color: #383636;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-family: "Cormorant Garamond", serif;
+    overflow-x: hidden;
   }
-  input, select, textarea {
-    background-color: transparent !important;
-    color: white !important;
-  }
-  /* Webkit autocomplete overrides to prevent white backgrounds */
-  input:-webkit-autofill,
-  input:-webkit-autofill:hover, 
-  input:-webkit-autofill:focus,
-  textarea:-webkit-autofill,
-  textarea:-webkit-autofill:hover,
-  textarea:-webkit-autofill:focus,
-  select:-webkit-autofill,
-  select:-webkit-autofill:hover,
-  select:-webkit-autofill:focus {
-    -webkit-text-fill-color: white !important;
-    -webkit-box-shadow: 0 0 0px 1000px black inset !important;
-    transition: background-color 5000s ease-in-out 0s !important;
+
+  .dark html,
+  .dark body,
+  .dark {
+    background-color: #0A1015;
+    color: #F5F8FB;
   }
 }
 
-/* Custom range slider — fully visible track on all browsers */
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  background: transparent;
-  cursor: grab;
-  /* Use padding NOT height so the track stays thin but the grab area is large */
-  padding: 10px 0;
-  height: auto;
-  display: block;
-  width: 100%;
-}
-input[type="range"]:active {
-  cursor: grabbing;
+/* Healthcare form controls matching bhrchospital.in-DESIGN.md */
+.clinical-input {
+  background-color: #FFFFFF;
+  color: #232324;
+  border: 1px solid #D3D3D3;
+  border-radius: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, background-color 0.15s ease-in-out;
 }
 
-/* Webkit track */
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  background: #3a3a3a;
-  border-radius: 0;
+.clinical-input::placeholder {
+  color: #7A7A7A;
+  font-weight: 400;
 }
 
-/* Firefox track */
-input[type="range"]::-moz-range-track {
-  height: 4px;
-  background: #3a3a3a;
-  border-radius: 0;
-  border: none;
-}
-
-/* Firefox progress fill */
-input[type="range"]::-moz-range-progress {
-  height: 4px;
-  background: white;
-  border-radius: 0;
-}
-
-/* Webkit thumb */
-input[type="range"]::-webkit-slider-thumb {
-  height: 16px;
-  width: 16px;
-  border-radius: 9999px;
-  background-color: white;
-  cursor: pointer;
-  -webkit-appearance: none;
-  appearance: none;
-  border: 1px solid black;
-  margin-top: -6px;
-}
-
-/* Firefox thumb */
-input[type="range"]::-moz-range-thumb {
-  height: 16px;
-  width: 16px;
-  border-radius: 9999px;
-  background-color: white;
-  cursor: pointer;
-  border: 1px solid black;
-}
-
-/* Focus outline */
-input[type="range"]:focus {
+.clinical-input:focus {
   outline: none;
+  border-color: rgb(134, 183, 254);
+  box-shadow: 0px 0px 0px 0.25rem rgba(13, 110, 253, 0.25);
 }
 
-/* Light Mode overrides */
-.light {
-  background-color: #f8fafc !important;
-  color: #1e293b !important;
+.clinical-input:disabled {
+  background-color: #F1F3F5;
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
-/* Background overrides */
-.light .bg-black {
-  background-color: #f8fafc !important;
-}
-.light .bg-black\/90 {
-  background-color: rgba(248, 250, 252, 0.9) !important;
-}
-.light .bg-\[\#141414\] {
-  background-color: #ffffff !important;
-}
-.light .bg-\[\#0a0a0a\] {
-  background-color: #f1f5f9 !important;
-}
-.light .bg-\[\#0d0d0d\] {
-  background-color: #ffffff !important;
+.dark .clinical-input {
+  background-color: #131920;
+  color: #F5F8FB;
+  border-color: #2E3742;
 }
 
-/* Border and Divide overrides */
-.light .border-\[\#262626\] {
-  border-color: #e2e8f0 !important;
-}
-.light .divide-\[\#262626\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: #e2e8f0 !important;
-}
-.light .border-\[\#3a3a3a\] {
-  border-color: #cbd5e1 !important;
-}
-.light .border-\[\#2e2e2e\] {
-  border-color: #cbd5e1 !important;
+.dark .clinical-input::placeholder {
+  color: #7E8A97;
 }
 
-/* Text overrides */
-.light .text-white {
-  color: #0f172a !important;
-}
-.light .text-\[\#cccccc\] {
-  color: #334155 !important;
-}
-.light .text-\[\#aaaaaa\] {
-  color: #475569 !important;
-}
-.light .text-\[\#999999\] {
-  color: #64748b !important;
-}
-.light .text-\[\#444444\] {
-  color: #94a3b8 !important;
-}
-.light .text-\[\#2e2e2e\] {
-  color: #94a3b8 !important;
-}
-.light .text-\[\#c3d9f3\] {
-  color: #0f766e !important;
-}
-.light .bg-\[\#c0392b\]\/10 {
-  background-color: rgba(192, 57, 43, 0.1) !important;
-}
-.light .bg-\[\#d4a017\]\/10 {
-  background-color: rgba(212, 160, 23, 0.1) !important;
+.dark .clinical-input:focus {
+  border-color: #007FDF;
+  box-shadow: 0px 0px 0px 0.25rem rgba(0, 127, 223, 0.25);
 }
 
-/* Specific component tweaks */
-.light input, .light select, .light textarea {
-  color: #0f172a !important;
-}
-.light input::placeholder, .light textarea::placeholder {
-  color: #94a3b8 !important;
-}
-.light input:-webkit-autofill {
-  -webkit-text-fill-color: #0f172a !important;
-  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
-}
-.light select option {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
+.dark .clinical-input:disabled {
+  background-color: #191E23;
 }
 
-/* Patient ID block background */
-.light .border-\[\#262626\].text-\[\#c3d9f3\] {
-  background-color: #f0fdfa !important;
-  border-color: #ccfbf1 !important;
+.dark select option {
+  background-color: #191E23;
+  color: #F5F8FB;
 }
 
-/* Hover overrides */
-.light .hover\:bg-white\/5:hover {
-  background-color: #f1f5f9 !important;
-}
-.light .hover\:bg-white\/10:hover {
-  background-color: #e2e8f0 !important;
-}
-.light .hover\:border-white:hover {
-  border-color: #0f172a !important;
-}
-.light .hover\:text-white:hover {
-  color: #0f172a !important;
+/* Field group label — clearly distinct from selectable option pills */
+.clinical-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #1E293B;
+  margin-bottom: 8px;
 }
 
-/* Slider overrides */
-.light input[type="range"]::-webkit-slider-runnable-track {
-  background: #cbd5e1 !important;
-}
-.light input[type="range"]::-moz-range-track {
-  background: #cbd5e1 !important;
-}
-.light input[type="range"]::-webkit-slider-thumb {
-  border: 1px solid #cbd5e1 !important;
-}
-.light input[type="range"]::-moz-range-thumb {
-  border: 1px solid #cbd5e1 !important;
+.dark .clinical-label {
+  color: #E2E8F0;
 }
 
-/* PDF/Action boxes */
-.light .bg-white\/10 {
-  background-color: #f1f5f9 !important;
+/* Primary & Secondary healthcare buttons */
+.btn-primary-clinical {
+  background-color: #005CA2;
+  color: #FFFFFF;
+  border-radius: 20px;
+  min-height: 46px;
+  font-weight: 700;
+  transition: background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, transform 0.1s ease-in-out;
 }
 
+.btn-primary-clinical:hover:not(:disabled) {
+  background-color: #004982;
+}
 
+.btn-primary-clinical:focus-visible {
+  outline: none;
+  box-shadow: 0px 0px 0px 0.25rem rgba(13, 110, 253, 0.25);
+}
+
+.btn-primary-clinical:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dark .btn-primary-clinical {
+  background-color: #0070C9;
+}
+
+.dark .btn-primary-clinical:hover:not(:disabled) {
+  background-color: #007FDF;
+}
+
+.btn-filled-inverse {
+  background-color: #FFFFFF;
+  color: #005CA2;
+  border: 1px solid #D3D3D3;
+  border-radius: 20px;
+  min-height: 44px;
+  font-weight: 700;
+  box-shadow: 0px 4px 8px 0px rgba(0, 0, 0, 0.08);
+  transition: background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.btn-filled-inverse:hover:not(:disabled) {
+  background-color: #F0F6FC;
+  border-color: #005CA2;
+}
+
+.btn-filled-inverse:focus-visible {
+  outline: none;
+  box-shadow: 0px 0px 0px 0.25rem rgba(13, 110, 253, 0.25);
+}
+
+.dark .btn-filled-inverse {
+  background-color: #222933;
+  color: #E2E8F0;
+  border-color: #35404D;
+  box-shadow: 0px 4px 10px 0px rgba(0, 0, 0, 0.25);
+}
+
+.dark .btn-filled-inverse:hover:not(:disabled) {
+  background-color: #2B3440;
+  border-color: #007FDF;
+  color: #FFFFFF;
+}

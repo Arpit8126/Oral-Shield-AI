@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   Shield, Activity, Camera, Upload, FileText, AlertTriangle, CheckCircle,
   RefreshCw, UserCheck, FileDown, Eye, Sliders, MapPin, ClipboardList,
-  Layers, Zap, ArrowLeft, ChevronRight, Sun, Moon
+  Layers, ArrowLeft, ChevronRight, ChevronDown, Sun, Moon, X, Check
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 
@@ -10,54 +10,429 @@ const NOTE_TEMPLATES = [
   "Referred for urgent incisional biopsy – Head & Neck Oncology.",
   "Toluidine Blue test recommended at next visit.",
   "Follow-up in 14 days post anti-inflammatory therapy.",
-  "Patient counselled regarding tobacco cessation.",
-  "No immediate intervention; routine monitoring in 6 weeks.",
+  "Patient counselled regarding tobacco/areca-nut cessation.",
+  "No immediate intervention; routine monitoring in 2–4 weeks.",
   "Biopsy scheduled; results pending histopathological review."
 ];
 
 const LESION_SITES = [
-  "Buccal Mucosa (Cheek)", "Tongue – Lateral Border", "Tongue – Dorsum",
-  "Floor of Mouth", "Hard Palate", "Soft Palate", "Gingiva (Gums)",
-  "Lip (Vermilion Border)", "Retromolar Trigone", "Other / Unspecified"
+  "Buccal Mucosa (Cheek)",
+  "Tongue – Lateral Border",
+  "Tongue – Dorsum",
+  "Floor of Mouth",
+  "Hard Palate",
+  "Soft Palate",
+  "Gingiva (Gums)",
+  "Lip (Vermilion Border)",
+  "Retromolar Trigone",
+  "Other / Unspecified"
 ];
 
-// Unique ID: random 4 digits + last 4 chars of base-36 timestamp = highly unique
+const LESION_DURATIONS = [
+  "0-3 months",
+  "3-6 months",
+  "6-12 months",
+  "1-2 year",
+  "2-4 year",
+  "Greater than 4 years"
+];
+
+const LESION_COLORS = [
+  { label: "White", swatch: "#F8FAFC", border: "#94A3B8" },
+  { label: "Red", swatch: "#C0392B", border: "#C0392B" },
+  { label: "Red-White", swatch: "linear-gradient(135deg, #C0392B 50%, #F8FAFC 50%)", border: "#94A3B8" },
+  { label: "Yellowish-White", swatch: "#FDE68A", border: "#D97706" }
+];
+
+const LESION_MORPHOLOGIES = [
+  "Patch/ plaque",
+  "Ulcer",
+  "Exophytic/ proliferative growth",
+  "Nodular / swelling",
+  "Papillary / verrucous growth",
+  "Erosive lesion",
+  "Diffuse mucosal change",
+  "Multifocal lesions",
+  "Other"
+];
+
+const SMOKING_OPTIONS = ["Bidi", "Cigarette", "Hookah", "Mixed"];
+const SMOKELESS_OPTIONS = ["Areca nut or Betel quid", "Gutkha", "Khaini", "Zarda", "Other"];
+
+const HABIT_DURATIONS = [
+  "Less than 1 year",
+  "1-3 years",
+  "3-5 years",
+  "5-10 years",
+  "Greater than 10 years"
+];
+
+const ASSOCIATED_SYMPTOMS = [
+  "Pain",
+  "Mouth ulcer/sore that does not heal",
+  "Burning Sensation",
+  "Difficulty in mouth opening",
+  "Difficulty swallowing",
+  "Bleeding",
+  "Numbness or loss of sensation in the mouth/lip/tongue",
+  "Lump/ swelling",
+  "Abnormal loosening of teeth",
+  "Chronic irritation from denture/restoration/sharp teeth",
+  "Hoarseness of voice",
+  "Blister in the mouth"
+];
+
 const genPatientId = () => {
   const r = Math.floor(1000 + Math.random() * 9000);
   const t = Date.now().toString(36).toUpperCase().slice(-4);
   return `PT-${r}-${t}`;
 };
 
+const createInitialHabits = () => ({
+  smoking: { active: false, type: "", duration: "", frequency: "" },
+  smokeless: { active: false, type: "", duration: "", frequency: "" },
+  alcohol: { active: false, duration: "", frequency: "" }
+});
+
+const getTriageTier = (prob, isDark = false) => {
+  if (prob >= 75) {
+    return {
+      tier: "HIGH RISK",
+      label: "Immediate Referral / Biopsy",
+      color: isDark ? "#F87171" : "#C0392B",
+      pdfColor: "#C0392B",
+      bgTint: isDark ? "rgba(248, 113, 113, 0.14)" : "rgba(192, 57, 43, 0.08)",
+      interpretation: "Features suspicious for OPMD/OSCC",
+      action: "Immediate specialist referral / biopsy consideration",
+      protocol:
+        "Immediate specialist assessment -> comprehensive examination -> document lesion -> biopsy/histopathological examination"
+    };
+  }
+  if (prob >= 48) {
+    return {
+      tier: "MODERATE RISK",
+      label: "Specialist Evaluation",
+      color: isDark ? "#FBBF24" : "#B45309",
+      pdfColor: "#B45309",
+      bgTint: isDark ? "rgba(251, 191, 36, 0.14)" : "rgba(180, 83, 9, 0.08)",
+      interpretation: "Lesion has features requiring professional evaluation",
+      action: "Prompt SPECIALIST / ORAL PATHOLOGIST evaluation",
+      protocol:
+        "Detailed history + complete oral examination -> assess lesion size, site, color, morphology, duration, symptoms and risk factors -> eliminate possible traumatic/irritant factors -> review within 1-2 weeks -> consider adjunctive assessment and biopsy if persistent/suspicious"
+    };
+  }
+  if (prob >= 20) {
+    return {
+      tier: "LOW RISK",
+      label: "Routine Monitoring",
+      color: isDark ? "#38BDF8" : "#005CA2",
+      pdfColor: "#005CA2",
+      bgTint: isDark ? "rgba(56, 189, 248, 0.14)" : "rgba(0, 92, 162, 0.08)",
+      interpretation: "Lesion appears clinically innocuous / low-risk",
+      action: "Routine examination and monitoring",
+      protocol:
+        "Clinical examination -> identify/remove local irritants -> tobacco/areca-nut cessation advice -> photograph/document lesion -> reassess in 2-4 weeks if lesion persists"
+    };
+  }
+  return {
+    tier: "NORMAL",
+    label: "Routine Screening",
+    color: isDark ? "#34D399" : "#198754",
+    pdfColor: "#198754",
+    bgTint: isDark ? "rgba(52, 211, 153, 0.14)" : "rgba(25, 135, 84, 0.08)",
+    interpretation: "No clinically evident suspicious lesion detected",
+    action: "No intervention. Continue routine oral examination.",
+    protocol: "Routine screening"
+  };
+};
+
+// Shared styling for selectable option pills — distinct from bold clinical labels
+const optionPillClass = (active) =>
+  `min-h-[38px] px-3.5 py-1.5 rounded-[20px] text-[13px] border transition-all ${
+    active
+      ? "bg-[#005CA2] dark:bg-[#0070C9] text-white border-[#005CA2] dark:border-[#007FDF] font-semibold shadow-sm"
+      : "bg-[#F8FAFC] dark:bg-[#131920] text-[#475569] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-[#2E3742] font-medium hover:border-[#005CA2] dark:hover:border-[#007FDF] hover:text-[#005CA2] dark:hover:text-white"
+  }`;
+
+function CardHeader({ icon: Icon, title, subtitle, action }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#E5E7EB] dark:border-[#2A323B]">
+      <div className="flex items-center gap-3">
+        <div className="h-10 w-10 rounded-[10px] bg-[#005CA2]/10 dark:bg-[#007FDF]/15 flex items-center justify-center shrink-0">
+          <Icon className="h-5 w-5 text-[#005CA2] dark:text-[#38BDF8]" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-[17px] font-bold uppercase tracking-wide text-[#0F172A] dark:text-[#F5F8FB] leading-snug">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="text-xs font-normal text-[#64748B] dark:text-[#9CA0A4] mt-0.5">{subtitle}</p>
+          )}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function HabitRow({ label, data, options, onToggle, onChangeField }) {
+  return (
+    <div className="rounded-[10px] border border-[#E2E8F0] dark:border-[#2A323B] bg-[#F8FAFC] dark:bg-[#222933] p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13.5px] font-bold text-[#1E293B] dark:text-[#F5F8FB]">{label}</span>
+        <div className="inline-flex rounded-[20px] border border-[#D3D3D3] dark:border-[#35404D] bg-white dark:bg-[#131920] p-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onToggle(false)}
+            className={`min-h-[34px] px-4 rounded-[20px] text-xs font-semibold uppercase tracking-wide transition ${
+              !data.active
+                ? "bg-[#005CA2] dark:bg-[#0070C9] text-white shadow-sm"
+                : "text-[#64748B] dark:text-[#9CA0A4] hover:text-[#1E293B] dark:hover:text-white"
+            }`}
+          >
+            No
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggle(true)}
+            className={`min-h-[34px] px-4 rounded-[20px] text-xs font-semibold uppercase tracking-wide transition ${
+              data.active
+                ? "bg-[#005CA2] dark:bg-[#0070C9] text-white shadow-sm"
+                : "text-[#64748B] dark:text-[#9CA0A4] hover:text-[#1E293B] dark:hover:text-white"
+            }`}
+          >
+            Yes
+          </button>
+        </div>
+      </div>
+
+      {data.active && (
+        <div className="mt-4 pt-4 border-t border-[#E2E8F0] dark:border-[#2E3742] flex flex-col gap-4">
+          {options && (
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] mb-2">
+                Select Type
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {options.map((opt) => {
+                  const selected = data.type === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => onChangeField("type", selected ? "" : opt)}
+                      className={optionPillClass(selected)}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] mb-1.5">
+                Duration (Years)
+              </label>
+              <select
+                value={data.duration}
+                onChange={(e) => onChangeField("duration", e.target.value)}
+                className="clinical-input w-full cursor-pointer"
+              >
+                <option value="">-- Select Duration --</option>
+                {HABIT_DURATIONS.map((dur) => (
+                  <option key={dur} value={dur}>
+                    {dur}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] mb-1.5">
+                Frequency (Per Day)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={data.frequency}
+                onChange={(e) => onChangeField("frequency", e.target.value)}
+                placeholder="e.g., 4"
+                className="clinical-input w-full"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SymptomsMultiSelect({ selected, onToggle, onClear }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <label className="clinical-label !mb-0">
+          Associated Symptoms <span className="font-normal text-[#64748B] dark:text-[#9CA0A4]">(Multiple)</span>
+        </label>
+        {selected.length > 0 && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="text-xs font-semibold text-[#005CA2] dark:text-[#38BDF8] hover:underline shrink-0"
+          >
+            Clear all ({selected.length})
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setOpen((p) => !p)}
+        aria-expanded={open}
+        className="clinical-input w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+      >
+        <span
+          className={`truncate text-sm ${
+            selected.length
+              ? "text-[#1E293B] dark:text-[#F5F8FB] font-medium"
+              : "text-[#7A7A7A] dark:text-[#7E8A97] font-normal"
+          }`}
+        >
+          {selected.length > 0
+            ? `${selected.length} symptom${selected.length > 1 ? "s" : ""} selected`
+            : "-- Select Associated Symptoms --"}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#64748B] dark:text-[#9CA0A4] transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute z-20 mt-1.5 w-full rounded-[8px] border border-[#D3D3D3] dark:border-[#2E3742] bg-white dark:bg-[#191E23] shadow-card max-h-64 overflow-y-auto py-1.5">
+          {ASSOCIATED_SYMPTOMS.map((symptom) => {
+            const isChecked = selected.includes(symptom);
+            return (
+              <button
+                key={symptom}
+                type="button"
+                onClick={() => onToggle(symptom)}
+                className={`w-full px-3.5 py-2.5 text-left text-[13px] flex items-start gap-3 transition ${
+                  isChecked
+                    ? "bg-[#005CA2]/10 dark:bg-[#007FDF]/20 text-[#005CA2] dark:text-[#F5F8FB] font-semibold"
+                    : "text-[#383636] dark:text-[#CBD5E1] font-medium hover:bg-[#F6F6F6] dark:hover:bg-[#222933]"
+                }`}
+              >
+                <span
+                  className={`mt-0.5 h-4 w-4 rounded-[4px] border flex items-center justify-center shrink-0 transition ${
+                    isChecked
+                      ? "bg-[#005CA2] dark:bg-[#007FDF] border-[#005CA2] dark:border-[#007FDF] text-white"
+                      : "border-[#CBD5E1] dark:border-[#3E4A59] bg-white dark:bg-[#131920]"
+                  }`}
+                >
+                  {isChecked && <Check className="h-3 w-3 stroke-[3]" />}
+                </span>
+                <span className="leading-snug">{symptom}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2.5">
+          {selected.map((symptom) => (
+            <span
+              key={symptom}
+              className="inline-flex items-center gap-1.5 max-w-full px-3 py-1 rounded-[20px] bg-[#005CA2]/10 dark:bg-[#007FDF]/20 text-[#005CA2] dark:text-[#BAE6FD] border border-[#005CA2]/25 dark:border-[#007FDF]/35 text-xs font-medium text-left"
+            >
+              <span className="break-words">{symptom}</span>
+              <button
+                type="button"
+                onClick={() => onToggle(symptom)}
+                aria-label={`Remove ${symptom}`}
+                className="hover:text-[#C0392B] dark:hover:text-[#F87171] transition shrink-0"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8000";
 
-  // Theme support
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("theme") || "dark";
+    return localStorage.getItem("oralshield_theme") || "light";
   });
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+  }, [theme]);
+
   const toggleTheme = () => {
-    setTheme(p => {
-      const next = p === "dark" ? "light" : "dark";
-      localStorage.setItem("theme", next);
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      localStorage.setItem("oralshield_theme", next);
       return next;
     });
   };
 
-  // Stage: "intake" = input form | "results" = output view
   const [stage, setStage] = useState("intake");
 
-  const [patientInfo, setPatientInfo] = useState({ id: genPatientId(), name: "", age: "", gender: "Male" });
+  const [patientIdMode, setPatientIdMode] = useState("auto");
+  const [patientInfo, setPatientInfo] = useState({
+    id: genPatientId(),
+    name: "",
+    age: "",
+    gender: "Male",
+    location: "",
+    occupation: ""
+  });
+
   const [lesionSite, setLesionSite] = useState("");
-  const [habitHistory, setHabitHistory] = useState({ tobacco: false, tobaccoType: "", tobaccoYears: "", smoking: false, alcohol: false, lesionDuration: "" });
-  const [symptoms, setSymptoms] = useState({ pain: false, ulceration: false, induration: false, bleeding: false });
+  const [lesionDuration, setLesionDuration] = useState("");
   const [lesionColor, setLesionColor] = useState("");
   const [lesionMorphology, setLesionMorphology] = useState("");
 
+  const [habits, setHabits] = useState(createInitialHabits);
+  const [symptoms, setSymptoms] = useState([]);
+
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const [cameraLoading, setCameraLoading] = useState(false);
 
   const [analyzing, setAnalyzing] = useState(false);
   const [gradcamAlpha, setGradcamAlpha] = useState(0.4);
@@ -66,102 +441,128 @@ export default function App() {
   const [error, setError] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
 
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-
-  const getTriageTier = (prob) => {
-    if (prob >= 75) return { tier: "HIGH RISK", label: "Urgent", color: "#c0392b", action: "Urgent Incisional Biopsy & Referral to Head & Neck Oncology" };
-    if (prob >= 48) return { tier: "MODERATE RISK", label: "Monitor", color: "#d4a017", action: "14-day Follow-up post Anti-inflammatory Therapy or Toluidine Blue Test" };
-    return { tier: "LOW RISK", label: "Routine", color: "#5fa657", action: "Routine Monitoring & Reassurance; Re-evaluate at next scheduled visit" };
+  const handlePatientIdModeChange = (mode) => {
+    setPatientIdMode(mode);
+    if (mode === "auto") {
+      setPatientInfo((prev) => ({ ...prev, id: genPatientId() }));
+    } else {
+      setPatientInfo((prev) => ({ ...prev, id: "" }));
+    }
   };
 
-  const loadDemoLesion = async () => {
-    setError(null);
-    try {
-      const blob = await fetch("/oral_lesion_mock.jpg").then(r => r.blob());
-      const file = new File([blob], "oral_lesion_mock.jpg", { type: "image/jpeg" });
-      setSelectedImage(file);
-      const reader = new FileReader();
-      reader.onloadend = () => setImagePreview(reader.result);
-      reader.readAsDataURL(file);
-      setAnalysisResult(null);
-    } catch { setError("Failed to load demo lesion image."); }
+  const updateHabitToggle = (habitKey, active) => {
+    setHabits((prev) => ({
+      ...prev,
+      [habitKey]: active
+        ? { ...prev[habitKey], active: true }
+        : habitKey === "alcohol"
+          ? { active: false, duration: "", frequency: "" }
+          : { active: false, type: "", duration: "", frequency: "" }
+    }));
   };
 
-  const startCamera = async () => {
-    setCameraLoading(true); setError(null);
-    try {
-      if (streamRef.current) stopCamera();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-      streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); }
-      setIsCameraActive(true);
-    } catch { setError("Failed to access camera. Upload manually instead."); }
-    finally { setCameraLoading(false); }
+  const updateHabitField = (habitKey, field, value) => {
+    setHabits((prev) => ({
+      ...prev,
+      [habitKey]: { ...prev[habitKey], [field]: value }
+    }));
   };
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach(t => t.stop());
-    streamRef.current = null;
-    setIsCameraActive(false);
-  };
-
-  const capturePhoto = () => {
-    if (!videoRef.current) return;
-    const v = videoRef.current;
-    const canvas = document.createElement("canvas");
-    canvas.width = v.videoWidth || 640; canvas.height = v.videoHeight || 480;
-    canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL("image/jpeg");
-    setImagePreview(url); setSelectedImage(url); stopCamera(); setError(null);
+  const toggleSymptom = (symptom) => {
+    setSymptoms((prev) =>
+      prev.includes(symptom) ? prev.filter((s) => s !== symptom) : [...prev, symptom]
+    );
   };
 
   const processFile = (file) => {
-    if (!file.type.startsWith("image/")) { setError("Please select a valid image file."); return; }
-    setError(null); setSelectedImage(file);
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file.");
+      return;
+    }
+    setError(null);
+    setSelectedImage(file);
     const r = new FileReader();
     r.onloadend = () => setImagePreview(r.result);
     r.readAsDataURL(file);
   };
 
   const runDiagnosis = async () => {
-    if (!selectedImage) { setError("Please upload or capture a lesion image first."); return; }
-    setAnalyzing(true); setError(null); setAnalysisResult(null);
+    if (!selectedImage) {
+      setError("Please upload a lesion image first.");
+      return;
+    }
+    setAnalyzing(true);
+    setError(null);
+    setAnalysisResult(null);
     try {
       const formData = new FormData();
       if (typeof selectedImage === "string") {
-        const blob = await fetch(selectedImage).then(r => r.blob());
+        const blob = await fetch(selectedImage).then((r) => r.blob());
         formData.append("file", blob, "captured_lesion.jpg");
-      } else { formData.append("file", selectedImage); }
-      const response = await fetch(`${backendUrl}/predict?gradcam=true`, { method: "POST", body: formData });
-      if (!response.ok) { const e = await response.json(); throw new Error(e.detail || "API error."); }
+      } else {
+        formData.append("file", selectedImage);
+      }
+      const response = await fetch(`${backendUrl}/predict?gradcam=true`, {
+        method: "POST",
+        body: formData
+      });
+      if (!response.ok) {
+        const e = await response.json();
+        throw new Error(e.detail || "API error.");
+      }
       const result = await response.json();
       setAnalysisResult(result);
-      setStage("results"); // Switch to results view on success
-      // Scroll to top on mobile so results are visible immediately
-      setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50);
+      setStage("results");
+      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 50);
     } catch (err) {
       setError(err.message || "Network Error: Could not reach diagnostic server.");
-    } finally { setAnalyzing(false); }
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const handleReset = () => {
-    setSelectedImage(null); setImagePreview(null); setAnalysisResult(null);
-    setError(null); stopCamera(); setDoctorNotes("");
-    setLesionSite(""); setLesionColor(""); setLesionMorphology("");
-    setHabitHistory({ tobacco: false, tobaccoType: "", tobaccoYears: "", smoking: false, alcohol: false, lesionDuration: "" });
-    setSymptoms({ pain: false, ulceration: false, induration: false, bleeding: false });
-    setPatientInfo({ id: genPatientId(), name: "", age: "", gender: "Male" });
+    setSelectedImage(null);
+    setImagePreview(null);
+    setAnalysisResult(null);
+    setError(null);
+    setDoctorNotes("");
+    setLesionSite("");
+    setLesionDuration("");
+    setLesionColor("");
+    setLesionMorphology("");
+    setHabits(createInitialHabits());
+    setSymptoms([]);
+    setPatientIdMode("auto");
+    setPatientInfo({
+      id: genPatientId(),
+      name: "",
+      age: "",
+      gender: "Male",
+      location: "",
+      occupation: ""
+    });
     setStage("intake");
   };
 
-  const insertNoteTemplate = (t) => setDoctorNotes(prev => prev ? `${prev}\n${t}` : t);
-  const toggleSymptom = (k) => setSymptoms(p => ({ ...p, [k]: !p[k] }));
+  const insertNoteTemplate = (t) => setDoctorNotes((prev) => (prev ? `${prev}\n${t}` : t));
 
   const getImageFormat = (uri) => {
     const m = uri?.match(/^data:image\/(\w+);base64,/);
-    if (m) { const f = m[1].toUpperCase(); return f === "JPG" ? "JPEG" : f; }
+    if (m) {
+      const f = m[1].toUpperCase();
+      return f === "JPG" ? "JPEG" : f;
+    }
     return "JPEG";
+  };
+
+  const formatHabitSummary = (label, data, includeType = true) => {
+    if (!data.active) return `${label}: No`;
+    const parts = [];
+    if (includeType && data.type) parts.push(data.type);
+    if (data.duration) parts.push(`Duration: ${data.duration}`);
+    if (data.frequency !== "") parts.push(`Freq: ${data.frequency}/day`);
+    return `${label}: Yes${parts.length ? ` (${parts.join(", ")})` : ""}`;
   };
 
   const exportPDFReport = () => {
@@ -169,559 +570,1027 @@ export default function App() {
     try {
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pw = doc.internal.pageSize.getWidth();
-      const m = 20;
-      const triage = getTriageTier(analysisResult.suspicion_probability);
+      const ph = doc.internal.pageSize.getHeight();
+      const m = 18;
+      const cw = pw - 2 * m;
+      const triage = getTriageTier(analysisResult.suspicion_probability, false);
 
-      doc.setFillColor(0, 0, 0); doc.rect(0, 0, pw, 42, "F");
-      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(22);
-      doc.text("ORALSHIELD AI", m, 18);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(10);
-      doc.text("Clinical Intraoral Mucosal Screening & Explainability Assistant", m, 26);
-      doc.text("Hospital Diagnostic Report", m, 31);
+      const ensureSpace = (neededHeight, yPos) => {
+        if (yPos + neededHeight > ph - 20) {
+          doc.addPage();
+          return 20;
+        }
+        return yPos;
+      };
+
+      doc.setFillColor(0, 92, 162);
+      doc.rect(0, 0, pw, 36, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(20);
+      doc.text("ORALSHIELD AI", m, 15);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text("Clinical Intraoral Mucosal Screening & Explainability Assistant", m, 22);
+      doc.text("Hospital Diagnostic Report", m, 28);
+      doc.setFontSize(8.5);
+      doc.text(`Date: ${new Date().toLocaleString()}`, pw - m - 58, 15);
+      doc.text(
+        `Patient ID: ${patientInfo.id || "UNSPECIFIED"} (${patientIdMode === "auto" ? "Auto" : "Manual"})`,
+        pw - m - 58,
+        21
+      );
+      doc.text(`Triage: ${triage.tier}`, pw - m - 58, 27);
+
+      let y = 46;
+
+      doc.setTextColor(0, 92, 162);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("I. PATIENT INFORMATION", m, y);
+      y += 2.5;
+      doc.setDrawColor(221, 221, 221);
+      doc.setLineWidth(0.4);
+      doc.line(m, y, pw - m, y);
+      y += 6;
+
+      doc.setTextColor(35, 35, 36);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text(`Patient ID: ${patientInfo.id || "Not provided"}`, m, y);
+      doc.text(`Age / Gender: ${patientInfo.age || "-"} yrs / ${patientInfo.gender}`, m + 92, y);
+      y += 5.5;
+      doc.text(`Full Name: ${patientInfo.name || "UNSPECIFIED"}`, m, y);
+      doc.text(`Location: ${patientInfo.location || "Not recorded"}`, m + 92, y);
+      y += 5.5;
+      doc.text(`Occupation: ${patientInfo.occupation || "Not recorded"}`, m, y);
+      doc.text(`Lesion Site: ${lesionSite || "Not recorded"}`, m + 92, y);
+      y += 5.5;
+      doc.text(`Lesion Duration: ${lesionDuration || "Not recorded"}`, m, y);
+      doc.text(`Color: ${lesionColor || "Not tagged"}`, m + 92, y);
+      y += 5.5;
+      doc.text(`Morphology: ${lesionMorphology || "Not tagged"}`, m, y);
+      y += 9;
+
+      doc.setTextColor(0, 92, 162);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("II. RISK FACTORS & ASSOCIATED SYMPTOMS", m, y);
+      y += 2.5;
+      doc.line(m, y, pw - m, y);
+      y += 6;
+
+      doc.setTextColor(56, 54, 54);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+
+      const habitLines = [
+        formatHabitSummary("Smoking", habits.smoking, true),
+        formatHabitSummary("Smokeless Tobacco / Areca", habits.smokeless, true),
+        formatHabitSummary("Alcohol Consumption", habits.alcohol, false),
+        `Associated Symptoms: ${symptoms.length ? symptoms.join(", ") : "None reported"}`
+      ];
+
+      habitLines.forEach((line) => {
+        const wrapped = doc.splitTextToSize(line, cw);
+        y = ensureSpace(wrapped.length * 4.5 + 2, y);
+        doc.text(wrapped, m, y);
+        y += wrapped.length * 4.5 + 1.5;
+      });
+      y += 3;
+
+      const protocolLines = doc.splitTextToSize(`Clinical Protocol: ${triage.protocol}`, cw - 10);
+      const interpLines = doc.splitTextToSize(`Suggested Interpretation: ${triage.interpretation}`, cw - 10);
+      const actionLines = doc.splitTextToSize(`Recommended Action: ${triage.action}`, cw - 10);
+      const boxHeight = 20 + (protocolLines.length + interpLines.length + actionLines.length) * 4.5 + 6;
+      y = ensureSpace(boxHeight + 6, y);
+
+      doc.setFillColor(246, 248, 250);
+      doc.setDrawColor(0, 92, 162);
+      doc.roundedRect(m, y, cw, boxHeight, 2, 2, "FD");
+      let by = y + 7;
+      doc.setTextColor(0, 92, 162);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.text(`III. DIAGNOSTIC ANALYTICS — ${triage.tier}`, m + 5, by);
+      by += 6;
+
+      doc.setTextColor(35, 35, 36);
+      doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
-      doc.text(`Date: ${new Date().toLocaleString()}`, pw - m - 55, 18);
-      doc.text(`Ref: ${patientInfo.id}`, pw - m - 55, 24);
-      doc.text("Status: Completed", pw - m - 55, 30);
+      doc.text(
+        `Risk Index: ${analysisResult.suspicion_probability}%   |   Confidence: ${analysisResult.confidence}%   |   Threshold: >= ${analysisResult.threshold.toFixed(2)}`,
+        m + 5,
+        by
+      );
+      by += 6;
 
-      doc.setTextColor(0,0,0); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      doc.text("I. PATIENT INFORMATION", m, 54);
-      doc.setDrawColor(38,38,38); doc.setLineWidth(0.5); doc.line(m, 57, pw-m, 57);
-      doc.setFont("helvetica","normal"); doc.setFontSize(10);
-      doc.text(`ID: ${patientInfo.id}`, m, 64);
-      doc.text(`Name: ${patientInfo.name||"UNSPECIFIED"}`, m, 70);
-      doc.text(`Age: ${patientInfo.age||"-"}`, m+90, 64);
-      doc.text(`Gender: ${patientInfo.gender}`, m+90, 70);
-      doc.text(`Lesion Site: ${lesionSite||"Not recorded"}`, m, 76);
-      doc.text(`Duration: ${habitHistory.lesionDuration||"Not recorded"}`, m+90, 76);
+      doc.setFont("helvetica", "normal");
+      doc.text(interpLines, m + 5, by);
+      by += interpLines.length * 4.5 + 1.5;
+      doc.setFont("helvetica", "bold");
+      doc.text(actionLines, m + 5, by);
+      by += actionLines.length * 4.5 + 1.5;
+      doc.setFont("helvetica", "normal");
+      doc.text(protocolLines, m + 5, by);
 
-      doc.setFont("helvetica","bold"); doc.setFontSize(11);
-      doc.text("II. RISK FACTOR & CLINICAL HISTORY", m, 86);
-      doc.line(m, 89, pw-m, 89);
-      doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
-      const tbStr = habitHistory.tobacco ? `Yes – ${habitHistory.tobaccoType||"unspecified"}, ${habitHistory.tobaccoYears||"?"}yr` : "No";
-      doc.text(`Tobacco/Betel/Areca: ${tbStr}`, m, 95);
-      doc.text(`Smoking: ${habitHistory.smoking?"Yes":"No"}`, m, 101);
-      doc.text(`Alcohol: ${habitHistory.alcohol?"Yes":"No"}`, m+90, 101);
-      const sx = Object.entries(symptoms).filter(([,v])=>v).map(([k])=>k[0].toUpperCase()+k.slice(1));
-      doc.text(`Symptoms: ${sx.length?sx.join(", "):"None"}`, m, 107);
-      doc.text(`Color: ${lesionColor||"Not tagged"}`, m, 113);
-      doc.text(`Morphology: ${lesionMorphology||"Not tagged"}`, m+90, 113);
+      y += boxHeight + 8;
 
-      doc.setFillColor(13,13,13); doc.rect(m,120,pw-2*m,30,"F");
-      doc.setDrawColor(38,38,38); doc.rect(m,120,pw-2*m,30,"S");
-      doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(255,255,255);
-      doc.text("III. AI CLINICAL PHOTOGRAPHIC TRIAGE RESULT", m+6, 127);
-      if (analysisResult.prediction==="Sus") {
-        doc.setTextColor(212,160,23); doc.text("ALERT: SUSPICIOUS ORAL MUCOSAL PATTERNS DETECTED", m+6, 134);
-        doc.setFontSize(9.5); doc.text(`Action: ${triage.action}`, m+6, 140);
-      } else {
-        doc.setTextColor(95,166,87); doc.text("CONTROL: NO SUSPICIOUS PATTERNS DETECTED", m+6, 134);
-        doc.setFontSize(9.5); doc.text("Routine monitoring recommended.", m+6, 140);
-      }
-      doc.setTextColor(204,204,204); doc.setFont("helvetica","normal"); doc.setFontSize(9);
-      doc.text(`Risk Index: ${analysisResult.suspicion_probability}%  |  Tier: ${triage.tier}  |  Confidence: ${analysisResult.confidence}%`, m+6, 146);
+      y = ensureSpace(78, y);
+      doc.setTextColor(0, 92, 162);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("IV. CLINICAL INTRAORAL PHOTOGRAPHIC VISUALIZATION", m, y);
+      y += 2.5;
+      doc.setDrawColor(221, 221, 221);
+      doc.line(m, y, pw - m, y);
+      y += 6;
 
-      doc.setTextColor(0,0,0); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      doc.text("IV. CLINICAL INTRAORAL PHOTOGRAPHIC VISUALIZATION", m, 160);
-      doc.line(m, 163, pw-m, 163);
-      const iw=78, ih=65;
-      doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
-      doc.text("Original Intraoral Photograph", m, 169);
-      doc.text("Grad-CAM Explainability Map", pw-m-iw, 169);
-      doc.setDrawColor(38,38,38); doc.rect(m,172,iw,ih);
-      try { doc.addImage(imagePreview, getImageFormat(imagePreview), m,172,iw,ih); } catch {}
-      doc.rect(pw-m-iw,172,iw,ih);
+      const iw = 78;
+      const ih = 58;
+      doc.setTextColor(35, 35, 36);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.text("Original Intraoral Photograph", m, y);
+      doc.text("Grad-CAM Explainability Map", pw - m - iw, y);
+      y += 3;
+
+      doc.setDrawColor(211, 211, 211);
+      doc.rect(m, y, iw, ih);
+      try {
+        doc.addImage(imagePreview, getImageFormat(imagePreview), m, y, iw, ih);
+      } catch {}
+      doc.rect(pw - m - iw, y, iw, ih);
       if (analysisResult.gradcam_image) {
-        try { doc.addImage(`data:image/jpeg;base64,${analysisResult.gradcam_image}`,"JPEG",pw-m-iw,172,iw,ih); } catch {}
+        try {
+          doc.addImage(`data:image/jpeg;base64,${analysisResult.gradcam_image}`, "JPEG", pw - m - iw, y, iw, ih);
+        } catch {}
       }
+      y += ih + 8;
 
-      const ny=250;
-      doc.setTextColor(0,0,0); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      doc.text("V. DENTAL PATHOLOGIST NOTES & SIGNOFF", m, ny);
-      doc.line(m, ny+3, pw-m, ny+3);
-      doc.setDrawColor(38,38,38); doc.rect(m,ny+7,pw-2*m,22);
-      doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
-      doc.text(doc.splitTextToSize(doctorNotes||"No notes recorded.", pw-2*m-8), m+4, ny+13);
+      y = ensureSpace(46, y);
+      doc.setTextColor(0, 92, 162);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("V. DENTAL PATHOLOGIST NOTES & SIGNOFF", m, y);
+      y += 2.5;
+      doc.line(m, y, pw - m, y);
+      y += 5;
 
-      doc.line(pw-m-50,278,pw-m,278);
-      doc.setFont("helvetica","bold"); doc.setFontSize(8.5);
-      doc.text("Dental Pathologist Signature", pw-m-47, 282);
-      doc.setFont("helvetica","normal"); doc.text("Registration No: _________________", pw-m-47, 286);
+      doc.setDrawColor(211, 211, 211);
+      doc.rect(m, y, cw, 20);
+      doc.setTextColor(56, 54, 54);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(doc.splitTextToSize(doctorNotes || "No notes recorded.", cw - 6), m + 3, y + 5.5);
+      y += 26;
 
-      doc.setFillColor(255,245,245); doc.setDrawColor(212,160,23);
-      doc.rect(m,278,pw-2*m,11,"F"); doc.rect(m,278,pw-2*m,11,"S");
-      doc.setTextColor(153,51,51); doc.setFont("helvetica","bold"); doc.setFontSize(7.5);
-      doc.text("CLINICAL DISCLAIMER: Screening aid only. Final diagnosis must be confirmed by a licensed dental pathologist.", m+4, 283);
-      doc.text("AI outputs do not replace professional clinical judgment. Biopsy mandatory for all suspicious cases.", m+4, 286);
+      doc.setDrawColor(102, 102, 102);
+      doc.line(pw - m - 55, y, pw - m, y);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.text("Dental Pathologist Signature", pw - m - 53, y + 4);
+      doc.setFont("helvetica", "normal");
+      doc.text("Registration No: _________________", pw - m - 53, y + 8.5);
 
-      doc.save(`OralShield_Report_${(patientInfo.name||"NoName").replace(/[^a-zA-Z0-9_-]/g,"_")}.pdf`);
-    } catch (e) { console.error(e); setError("Failed to generate PDF report."); }
+      doc.setFillColor(255, 245, 245);
+      doc.setDrawColor(192, 57, 43);
+      doc.rect(m, y - 2, cw - 62, 11, "FD");
+      doc.setTextColor(153, 51, 51);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.text("CLINICAL DISCLAIMER: Screening aid only. Final diagnosis must be", m + 3, y + 2);
+      doc.text("confirmed by a licensed dental pathologist. Biopsy if clinically indicated.", m + 3, y + 6);
+
+      doc.save(
+        `OralShield_Report_${(patientInfo.name || patientInfo.id || "Patient").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`
+      );
+    } catch (e) {
+      console.error(e);
+      setError("Failed to generate PDF report.");
+    }
   };
 
-  // ─── INTAKE STAGE ─────────────────────────────────────────────────────────────
-  const IntakeView = () => (
-    <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+  const isDark = theme === "dark";
 
-      {/* LEFT: Demographics + Clinical Metadata */}
-      <section className="flex flex-col gap-5">
-
-        {/* Patient Details */}
-        <div className="bg-[#141414] border border-[#262626] p-6">
-          <div className="flex items-center gap-2.5 mb-5 border-b border-[#262626] pb-4">
-            <UserCheck className="h-4 w-4 text-white" />
-            <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Patient Intake Records</h2>
+  return (
+    <div className="flex-1 flex flex-col min-h-screen overflow-x-hidden bg-[#F6F6F6] dark:bg-[#0A1015] text-[#383636] dark:text-[#F5F8FB] font-sans transition-colors">
+      {/* Top Healthcare Navigation Bar */}
+      <header className="sticky top-0 z-30 h-[79px] bg-[#F8F9FA] dark:bg-[#121820]/95 backdrop-blur-md shadow-nav border-b border-[#DDDDDD]/70 dark:border-[#242D38] px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-[10px] bg-[#005CA2] dark:bg-[#0070C9] flex items-center justify-center shadow-btn shrink-0">
+            <Shield className="h-5 w-5 sm:h-6 sm:w-6 text-white" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="col-span-1 sm:col-span-2">
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-1.5">Patient ID (Auto-Generated)</label>
-              <div className="border border-[#262626] px-4 py-2 text-xs text-[#c3d9f3] font-mono-text">{patientInfo.id}</div>
-            </div>
-            <div className="col-span-1 sm:col-span-2">
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-1">Full Name</label>
-              <input type="text" value={patientInfo.name} onChange={e => setPatientInfo({...patientInfo, name: e.target.value})} placeholder="Enter full name..." className="w-full bg-transparent border-b border-[#3a3a3a] focus:border-white py-2 px-0 text-sm text-white placeholder-[#aaaaaa] focus:outline-none transition font-serif-text" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-1">Age</label>
-              <input type="number" value={patientInfo.age} onChange={e => setPatientInfo({...patientInfo, age: e.target.value})} placeholder="Years" className="w-full bg-transparent border-b border-[#3a3a3a] focus:border-white py-2 px-0 text-sm text-white placeholder-[#aaaaaa] focus:outline-none transition font-serif-text" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-1">Biological Gender</label>
-              <select value={patientInfo.gender} onChange={e => setPatientInfo({...patientInfo, gender: e.target.value})} className="w-full bg-transparent border-b border-[#3a3a3a] focus:border-white py-2 px-0 text-sm text-white focus:outline-none transition font-serif-text appearance-none cursor-pointer">
-                <option className="bg-[#141414]">Male</option>
-                <option className="bg-[#141414]">Female</option>
-                <option className="bg-[#141414]">Other</option>
-              </select>
-            </div>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-bold uppercase tracking-wide text-[#0F172A] dark:text-[#F5F8FB] leading-none truncate">
+              OralShield AI
+            </h1>
+            <p className="text-xs font-medium text-[#64748B] dark:text-[#9CA0A4] mt-1 hidden sm:block">
+              Clinical Oral Mucosal Screening &amp; Triage Suite
+            </p>
           </div>
         </div>
 
-        {/* Lesion Site & Metadata */}
-        <div className="bg-[#141414] border border-[#262626] p-6 flex-1 flex flex-col">
-          <div className="flex items-center gap-2.5 mb-5 border-b border-[#262626] pb-4">
-            <MapPin className="h-4 w-4 text-white" />
-            <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Lesion Site & Clinical Metadata</h2>
-          </div>
-          <div className="flex flex-col gap-5">
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Anatomical Lesion Site</label>
-              <select value={lesionSite} onChange={e => setLesionSite(e.target.value)} className="w-full bg-[#0d0d0d] border border-[#262626] focus:border-white py-2.5 px-3 text-sm text-white focus:outline-none transition font-serif-text appearance-none cursor-pointer">
-                <option value="" className="bg-[#141414] text-[#aaaaaa]">-- Select Site --</option>
-                {LESION_SITES.map(s => <option key={s} value={s} className="bg-[#141414] text-white">{s}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Lesion Duration</label>
-              <div className="flex flex-wrap gap-2">
-                {["< 2 weeks", "2 – 3 weeks", "> 3 weeks"].map(d => (
-                  <button key={d} onClick={() => setHabitHistory(p => ({...p, lesionDuration: p.lesionDuration===d?"":d}))} className={`text-[10px] font-mono-text uppercase tracking-wider px-3.5 py-1.5 border transition ${habitHistory.lesionDuration===d?"border-white text-white bg-white/10":"border-[#262626] text-[#aaaaaa] hover:text-[#999999]"}`}>{d}</button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Visual Descriptor — Color</label>
-              <div className="flex flex-wrap gap-2">
-                {[{label:"Erythroplakic (Red)",color:"#c0392b"},{label:"Leukoplakic (White)",color:"#cccccc"},{label:"Mixed",color:"#d4a017"}].map(({label,color}) => (
-                  <button key={label} onClick={() => setLesionColor(p => p===label?"":label)} className="text-[10px] font-mono-text uppercase tracking-wider px-3 py-1.5 border transition" style={{borderColor:lesionColor===label?color:"#262626",color:lesionColor===label?color:"#aaaaaa",background:lesionColor===label?`${color}18`:"transparent"}}>{label}</button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Visual Descriptor — Morphology</label>
-              <div className="flex flex-wrap gap-2">
-                {["Ulcerative","Exophytic (Growth)","Flat / Macular"].map(m => (
-                  <button key={m} onClick={() => setLesionMorphology(p => p===m?"":m)} className={`text-[10px] font-mono-text uppercase tracking-wider px-3.5 py-1.5 border transition ${lesionMorphology===m?"border-white text-white bg-white/10":"border-[#262626] text-[#aaaaaa] hover:text-[#999999]"}`}>{m}</button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* RIGHT COL: Habit History + Image Upload */}
-      <section className="flex flex-col gap-5">
-
-        {/* Habit History */}
-        <div className="bg-[#141414] border border-[#262626] p-6">
-          <div className="flex items-center gap-2.5 mb-5 border-b border-[#262626] pb-4">
-            <ClipboardList className="h-4 w-4 text-white" />
-            <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Patient Habit & Risk History</h2>
-          </div>
-          <div className="flex flex-col gap-5">
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Tobacco / Betel Quid / Areca Nut Use</label>
-              <div className="flex items-center gap-3">
-                <button onClick={() => setHabitHistory(p=>({...p,tobacco:!p.tobacco}))} className={`shrink-0 text-[10px] font-mono-text uppercase tracking-wider px-4 py-1.5 border transition min-w-[56px] ${habitHistory.tobacco?"border-[#d4a017] text-[#d4a017] bg-[#d4a017]/10":"border-[#262626] text-[#aaaaaa]"}`}>{habitHistory.tobacco?"Yes":"No"}</button>
-                {habitHistory.tobacco && <>
-                  <select value={habitHistory.tobaccoType} onChange={e=>setHabitHistory(p=>({...p,tobaccoType:e.target.value}))} className="flex-1 bg-[#0d0d0d] border border-[#262626] py-1.5 px-2 text-xs text-white focus:outline-none font-serif-text appearance-none">
-                    <option value="" className="bg-[#141414] text-[#aaaaaa]">-- Type --</option>
-                    <option className="bg-[#141414] text-white">Smokeless / Chewing</option>
-                    <option className="bg-[#141414] text-white">Betel Quid</option>
-                    <option className="bg-[#141414] text-white">Areca Nut</option>
-                    <option className="bg-[#141414] text-white">Cigarette Smoking</option>
-                    <option className="bg-[#141414] text-white">Bidi / Hookah</option>
-
-                  </select>
-                  <input type="number" value={habitHistory.tobaccoYears} onChange={e=>setHabitHistory(p=>({...p,tobaccoYears:e.target.value}))} placeholder="Yrs" className="w-14 bg-transparent border-b border-[#3a3a3a] focus:border-white py-1.5 px-0 text-xs text-white placeholder-[#aaaaaa] focus:outline-none text-center font-serif-text" />
-                </>}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Smoking History</label>
-                <button onClick={() => setHabitHistory(p=>({...p,smoking:!p.smoking}))} className={`w-full text-[10px] font-mono-text uppercase tracking-wider py-2 border transition ${habitHistory.smoking?"border-[#d4a017] text-[#d4a017] bg-[#d4a017]/10":"border-[#262626] text-[#aaaaaa]"}`}>{habitHistory.smoking?"Yes":"No"}</button>
-              </div>
-              <div>
-                <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Alcohol Consumption</label>
-                <button onClick={() => setHabitHistory(p=>({...p,alcohol:!p.alcohol}))} className={`w-full text-[10px] font-mono-text uppercase tracking-wider py-2 border transition ${habitHistory.alcohol?"border-[#d4a017] text-[#d4a017] bg-[#d4a017]/10":"border-[#262626] text-[#aaaaaa]"}`}>{habitHistory.alcohol?"Yes":"No"}</button>
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono-text uppercase tracking-wider text-white font-bold mb-2">Associated Symptoms</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[{key:"pain",label:"Pain"},{key:"ulceration",label:"Ulceration"},{key:"induration",label:"Induration"},{key:"bleeding",label:"Bleeding on Touch"}].map(({key,label}) => (
-                  <button key={key} onClick={() => toggleSymptom(key)} className={`text-[10px] font-mono-text uppercase tracking-wider px-3 py-2 border transition text-left ${symptoms[key]?"border-[#c0392b] text-[#c0392b] bg-[#c0392b]/10":"border-[#262626] text-[#aaaaaa] hover:text-[#999999]"}`}>{symptoms[key]?"✓ ":""}{label}</button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Image Upload + Analyze */}
-        <div className="bg-[#141414] border border-[#262626] p-6 flex-1 flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-5 border-b border-[#262626] pb-4 gap-4">
-            <div className="flex items-center gap-2.5">
-              <Camera className="h-4 w-4 text-white" />
-              <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Oral Mucosa Input Source</h2>
-            </div>
-            {!imagePreview && !isCameraActive && (
-              <div className="flex gap-2">
-                <button onClick={loadDemoLesion} className="flex items-center gap-1.5 text-[10px] bg-transparent hover:bg-white/5 text-[#999999] hover:text-white border border-[#262626] hover:border-white px-3 py-1.5 rounded-full font-mono-text uppercase tracking-wider transition"><Activity className="h-3 w-3" />Load Demo</button>
-                <button onClick={startCamera} disabled={cameraLoading} className="flex items-center gap-1.5 text-[10px] bg-transparent hover:bg-white/5 text-[#999999] hover:text-white border border-[#262626] hover:border-white px-3 py-1.5 rounded-full font-mono-text uppercase tracking-wider transition"><Camera className="h-3 w-3" />Camera</button>
-              </div>
-            )}
-          </div>
-
-          <div className={!imagePreview && !isCameraActive ? "flex-1 flex flex-col justify-center min-h-[280px]" : ""}>
-            {isCameraActive && (
-              <div className="relative overflow-hidden bg-black border border-[#262626]">
-                <video ref={videoRef} className="w-full h-auto aspect-[4/3] object-cover scale-x-[-1]" playsInline muted />
-                <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-3">
-                  <button onClick={capturePhoto} className="bg-transparent text-white text-[10px] font-mono-text uppercase tracking-wider border border-white px-4 py-2 rounded-full hover:bg-white/10 transition">Snap Lesion</button>
-                  <button onClick={stopCamera} className="bg-transparent text-[#999999] text-[10px] font-mono-text uppercase tracking-wider border border-[#262626] px-4 py-2 rounded-full hover:text-white transition">Cancel</button>
-                </div>
-              </div>
-            )}
-            {!isCameraActive && !imagePreview && (
-              <div className="border border-dashed border-[#2e2e2e] hover:border-white/30 p-10 flex flex-col items-center justify-center text-center cursor-pointer group transition" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)processFile(f);}} onClick={()=>document.getElementById("fileIn").click()}>
-                <Upload className="h-9 w-9 text-[#2e2e2e] group-hover:text-white/40 mb-4 transition" />
-                <p className="text-[10px] font-mono-text uppercase tracking-widest text-[#aaaaaa] group-hover:text-white transition">Drag & drop or click to upload</p>
-                <p className="text-[10px] text-[#aaaaaa] mt-1.5 mb-5 italic font-serif-text">JPG, JPEG or PNG</p>
-                <label className="border border-[#262626] hover:border-white text-white text-[10px] font-mono-text uppercase tracking-widest px-4 py-2.5 rounded-full cursor-pointer transition hover:bg-white/10">
-                  Browse Files
-                  <input id="fileIn" type="file" accept="image/*" onChange={e=>{if(e.target.files[0])processFile(e.target.files[0])}} className="hidden" />
-                </label>
-              </div>
-            )}
-            {!isCameraActive && imagePreview && (
-              <div className="relative overflow-hidden bg-black border border-[#262626]">
-                <img src={imagePreview} alt="Mucosa Preview" className="w-full h-auto block" />
-                <div className="absolute top-3 right-3">
-                  <button onClick={()=>{setSelectedImage(null);setImagePreview(null);setAnalysisResult(null);}} className="bg-black/80 border border-[#262626] text-[#999999] hover:text-white p-2 rounded-full transition" title="Remove"><RefreshCw className="h-4 w-4" /></button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {error && (
-            <div className="mt-4 p-3 bg-red-950/20 border border-red-900/40 text-[#d4a017] flex items-start gap-2.5 text-xs font-serif-text">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" /><span>{error}</span>
-            </div>
-          )}
-
-          <div className="mt-6 pt-5 border-t border-[#262626] flex flex-col sm:flex-row gap-3">
-            <button onClick={runDiagnosis} disabled={analyzing || !selectedImage} className="flex-1 bg-transparent hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed text-white font-mono-text text-xs uppercase tracking-[0.2em] border border-white py-4 rounded-full transition flex items-center justify-center gap-2">
-              {analyzing ? (<><RefreshCw className="h-3.5 w-3.5 animate-spin" />Analyzing Mucosal Patterns...</>) : (<><Activity className="h-3.5 w-3.5" />Run Diagnostic Triage<ChevronRight className="h-3.5 w-3.5 ml-1" /></>)}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {stage === "results" && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="btn-filled-inverse px-3 sm:px-4 text-xs sm:text-sm inline-flex items-center gap-1.5"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>New Case</span>
             </button>
-            <button onClick={handleReset} className="bg-transparent hover:bg-white/5 text-[#999999] hover:text-white border border-[#262626] px-6 py-4 rounded-full font-mono-text text-xs uppercase tracking-[0.2em] transition">Reset</button>
-          </div>
-        </div>
-      </section>
-    </main>
-  );
-
-  // ─── RESULTS STAGE ────────────────────────────────────────────────────────────
-  const ResultsView = () => {
-    if (!analysisResult) return null;
-    const triage = getTriageTier(analysisResult.suspicion_probability);
-    const isSus = analysisResult.prediction === "Sus";
-
-    return (
-      <div className="flex-1 flex flex-col">
-        {/* Patient Summary Bar */}
-        <div className="border-b border-[#262626] bg-[#0a0a0a] px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[10px] font-mono-text uppercase tracking-wider">
-            <span className="text-[#c3d9f3]">{patientInfo.id}</span>
-            {patientInfo.name && <span className="text-white">{patientInfo.name}</span>}
-            {patientInfo.age && <span className="text-[#999999]">{patientInfo.age}y / {patientInfo.gender}</span>}
-            {lesionSite && <span className="text-[#999999]">{lesionSite}</span>}
-            <span className="font-bold uppercase text-[10px]" style={{ color: triage.color }}>{triage.tier}</span>
-          </div>
-          <button onClick={handleReset} className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono-text uppercase tracking-wider text-[#999999] hover:text-white border border-[#262626] hover:border-white px-3.5 py-1.5 rounded-full transition">
-            <ArrowLeft className="h-3 w-3" />New Case
+          )}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="h-10 w-10 sm:h-11 sm:w-11 rounded-full bg-white dark:bg-[#222933] border border-[#D3D3D3] dark:border-[#35404D] shadow-iconBtn flex items-center justify-center text-[#005CA2] dark:text-[#38BDF8] hover:bg-[#F0F6FC] dark:hover:bg-[#2B3440] transition"
+            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label="Toggle color theme"
+          >
+            {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
         </div>
+      </header>
 
-        <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Clinical Hero Sub-Band */}
+      <div className="bg-[#005CA2] dark:bg-gradient-to-r dark:from-[#0B2540] dark:to-[#103863] border-b border-transparent dark:border-[#1E4976] text-white py-5 px-4 sm:px-6 lg:px-10">
+        <div className="max-w-[1300px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/80">
+              {stage === "intake"
+                ? "Step 1 of 2 — Patient Intake & Image Upload"
+                : "Step 2 of 2 — Diagnostic Analytics & Report"}
+            </p>
+            <h2 className="text-lg sm:text-2xl font-bold mt-0.5 leading-tight">
+              {stage === "intake"
+                ? "Clinical Screening Intake Form"
+                : "Diagnostic Photographic Analytics"}
+            </h2>
+          </div>
+          <div className="text-xs sm:text-sm font-semibold text-white bg-white/15 border border-white/20 px-4 py-2 rounded-[20px] self-start sm:self-auto max-w-full truncate">
+            {patientInfo.id ? `Active ID: ${patientInfo.id}` : "Manual Patient ID Pending"}
+          </div>
+        </div>
+      </div>
 
-          {/* LEFT: Images + Grad-CAM */}
-          <section className="flex flex-col gap-5">
+      {stage === "intake" ? (
+        <main className="flex-1 max-w-[1300px] w-full mx-auto px-3 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+          {/* LEFT COLUMN: Patient Intake + Lesion Metadata */}
+          <section className="flex flex-col gap-5 sm:gap-6 min-w-0">
+            {/* I. Patient Intake Records */}
+            <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6">
+              <CardHeader
+                icon={UserCheck}
+                title="I. Patient Intake Records"
+                subtitle="Demographics and registration details"
+              />
 
-            {/* Original image */}
-            <div className="bg-[#141414] border border-[#262626] p-5">
-              <h3 className="text-[10px] font-mono-text uppercase tracking-wider text-[#999999] mb-3 flex items-center gap-2"><Camera className="h-3.5 w-3.5" />Intraoral Photograph</h3>
-              <div className="overflow-hidden bg-black border border-[#1a1a1a]">
-                {/* Full image, no crop — constrained to max height */}
-                <img
-                  src={imagePreview}
-                  alt="Original"
-                  className="w-full block"
-                  style={{ maxHeight: 260, objectFit: 'contain', background: '#000' }}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label className="clinical-label !mb-0">Patient ID</label>
+                    <div className="inline-flex rounded-[20px] border border-[#D3D3D3] dark:border-[#35404D] bg-[#F6F6F6] dark:bg-[#131920] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handlePatientIdModeChange("auto")}
+                        className={`px-3 py-1.5 rounded-[20px] text-xs font-semibold transition ${
+                          patientIdMode === "auto"
+                            ? "bg-[#005CA2] dark:bg-[#0070C9] text-white"
+                            : "text-[#64748B] dark:text-[#9CA0A4] hover:text-[#1E293B] dark:hover:text-white"
+                        }`}
+                      >
+                        Auto-Generated
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePatientIdModeChange("manual")}
+                        className={`px-3 py-1.5 rounded-[20px] text-xs font-semibold transition ${
+                          patientIdMode === "manual"
+                            ? "bg-[#005CA2] dark:bg-[#0070C9] text-white"
+                            : "text-[#64748B] dark:text-[#9CA0A4] hover:text-[#1E293B] dark:hover:text-white"
+                        }`}
+                      >
+                        Manual Entry
+                      </button>
+                    </div>
+                  </div>
+
+                  {patientIdMode === "auto" ? (
+                    <div className="flex items-center gap-2">
+                      <div className="clinical-input flex-1 min-w-0 truncate flex items-center font-semibold text-[#005CA2] dark:text-[#38BDF8] bg-[#F8FAFC] dark:bg-[#131920]">
+                        {patientInfo.id}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPatientInfo((p) => ({ ...p, id: genPatientId() }))}
+                        className="h-[44px] px-3 sm:px-3.5 rounded-[6px] border border-[#D3D3D3] dark:border-[#35404D] bg-white dark:bg-[#222933] text-[#005CA2] dark:text-[#E2E8F0] hover:border-[#005CA2] dark:hover:border-[#007FDF] transition inline-flex items-center gap-1.5 text-xs font-semibold shrink-0"
+                        title="Regenerate Patient ID"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                        <span className="hidden sm:inline">Regenerate</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={patientInfo.id}
+                      onChange={(e) => setPatientInfo((p) => ({ ...p, id: e.target.value }))}
+                      placeholder="Enter patient ID manually (e.g., BHRC-1042)..."
+                      className="clinical-input w-full"
+                    />
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="clinical-label">Full Name</label>
+                  <input
+                    type="text"
+                    value={patientInfo.name}
+                    onChange={(e) => setPatientInfo((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Enter patient's full name..."
+                    className="clinical-input w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="clinical-label">Age (Years)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="120"
+                    value={patientInfo.age}
+                    onChange={(e) => setPatientInfo((p) => ({ ...p, age: e.target.value }))}
+                    placeholder="Age"
+                    className="clinical-input w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="clinical-label">Gender</label>
+                  <select
+                    value={patientInfo.gender}
+                    onChange={(e) => setPatientInfo((p) => ({ ...p, gender: e.target.value }))}
+                    className="clinical-input w-full cursor-pointer"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="clinical-label">Place / Location</label>
+                  <input
+                    type="text"
+                    value={patientInfo.location}
+                    onChange={(e) => setPatientInfo((p) => ({ ...p, location: e.target.value }))}
+                    placeholder="City, town, or district..."
+                    className="clinical-input w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="clinical-label">Occupation</label>
+                  <input
+                    type="text"
+                    value={patientInfo.occupation}
+                    onChange={(e) => setPatientInfo((p) => ({ ...p, occupation: e.target.value }))}
+                    placeholder="Patient occupation..."
+                    className="clinical-input w-full"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Grad-CAM */}
-            <div className="bg-[#141414] border border-[#262626] p-5 flex-1">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
-                <h3 className="text-[10px] font-mono-text uppercase tracking-wider text-[#999999] flex items-center gap-2"><Layers className="h-3.5 w-3.5" />Grad-CAM Heatmap</h3>
-                <div className="flex border border-[#262626] rounded-full overflow-hidden shrink-0 self-start">
-                  <button onClick={()=>setGradcamMode("sidebyside")} className={`text-[9px] font-mono-text uppercase tracking-wider px-3 py-1.5 flex items-center gap-1 transition ${gradcamMode==="sidebyside"?"bg-white text-black":"text-[#aaaaaa] hover:text-[#999999]"}`}><Layers className="h-3 w-3" />Side</button>
-                  <button onClick={()=>setGradcamMode("overlay")} className={`text-[9px] font-mono-text uppercase tracking-wider px-3 py-1.5 flex items-center gap-1 transition ${gradcamMode==="overlay"?"bg-white text-black":"text-[#aaaaaa] hover:text-[#999999]"}`}><Eye className="h-3 w-3" />Blend</button>
+            {/* IV, V, VI: Lesion Site, Duration & Visual Descriptors */}
+            <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6 flex-1 flex flex-col">
+              <CardHeader
+                icon={MapPin}
+                title="Lesion Site & Clinical Metadata"
+                subtitle="Duration and visual descriptors"
+              />
+
+              <div className="flex flex-col gap-6">
+                <div>
+                  <label className="clinical-label">Anatomical Lesion Site</label>
+                  <select
+                    value={lesionSite}
+                    onChange={(e) => setLesionSite(e.target.value)}
+                    className="clinical-input w-full cursor-pointer"
+                  >
+                    <option value="">-- Select Site --</option>
+                    {LESION_SITES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="pt-4 border-t border-[#F1F5F9] dark:border-[#252D37]">
+                  <label className="clinical-label">Lesion Duration</label>
+                  <div className="flex flex-wrap gap-2">
+                    {LESION_DURATIONS.map((d) => {
+                      const active = lesionDuration === d;
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setLesionDuration((prev) => (prev === d ? "" : d))}
+                          className={optionPillClass(active)}
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#F1F5F9] dark:border-[#252D37]">
+                  <label className="clinical-label">Visual Descriptor — Color</label>
+                  <div className="flex flex-wrap gap-2">
+                    {LESION_COLORS.map(({ label, swatch, border }) => {
+                      const active = lesionColor === label;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => setLesionColor((prev) => (prev === label ? "" : label))}
+                          className={`${optionPillClass(active)} inline-flex items-center gap-2`}
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full shrink-0"
+                            style={{
+                              background: swatch,
+                              border: `1px solid ${active ? "#FFFFFF" : border}`
+                            }}
+                          />
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#F1F5F9] dark:border-[#252D37]">
+                  <label className="clinical-label">Visual Descriptor — Morphology</label>
+                  <div className="flex flex-wrap gap-2">
+                    {LESION_MORPHOLOGIES.map((m) => {
+                      const active = lesionMorphology === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setLesionMorphology((prev) => (prev === m ? "" : m))}
+                          className={`${optionPillClass(active)} text-left`}
+                        >
+                          {m}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-
-              {analysisResult.gradcam_image ? (
-                <div className="flex flex-col gap-3">
-                  {gradcamMode === "sidebyside" && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <p className="text-[8px] font-mono-text uppercase tracking-wider text-[#aaaaaa] text-center mb-1">Original</p>
-                        <div className="border border-[#1a1a1a] overflow-hidden bg-black"><img src={imagePreview} alt="Original" className="w-full h-auto block" /></div>
-                      </div>
-                      <div>
-                        <p className="text-[8px] font-mono-text uppercase tracking-wider text-[#aaaaaa] text-center mb-1">Heatmap</p>
-                        <div className="border border-[#1a1a1a] overflow-hidden bg-black"><img src={`data:image/jpeg;base64,${analysisResult.gradcam_image}`} alt="Gradcam" className="w-full h-auto block" /></div>
-                      </div>
-                    </div>
-                  )}
-                  {gradcamMode === "overlay" && (
-                    <>
-                      {/*
-                        ALIGNMENT FIX: Both base image and overlay use object-contain so
-                        the gradcam heatmap aligns with the actual image content.
-                        object-cover caused the heatmap to fill black letterbox bars.
-                        A shared max-height ensures both images render in the same bounding box.
-                      */}
-                      <div className="relative border border-[#1a1a1a] bg-black overflow-hidden" style={{ maxHeight: 300 }}>
-                        <img
-                          src={imagePreview}
-                          alt="Base"
-                          className="w-full block"
-                          style={{ maxHeight: 300, objectFit: 'contain' }}
-                        />
-                        <img
-                          src={`data:image/jpeg;base64,${analysisResult.gradcam_image}`}
-                          alt="Overlay"
-                          style={{ opacity: gradcamAlpha }}
-                          className="absolute inset-0 w-full h-full object-contain transition-opacity duration-200"
-                        />
-                      </div>
-                      <div className="bg-black border border-[#1a1a1a] p-3 flex flex-col gap-2">
-                        <div className="flex justify-between text-[8px] font-mono-text uppercase tracking-wider text-[#aaaaaa]">
-                          <span>Original</span>
-                          <span>Blend {Math.round(gradcamAlpha*100)}%</span>
-                          <span>Heatmap</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Eye className="h-3.5 w-3.5 text-[#999999] shrink-0" />
-                          {/* Custom smooth-drag slider — no jump-to-click like native range input */}
-                          <div
-                            className="flex-1 relative flex items-center cursor-grab active:cursor-grabbing select-none"
-                            style={{ height: 28 }}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const update = (clientX) => {
-                                const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
-                                setGradcamAlpha(Math.round((x / rect.width) * 20) / 20);
-                              };
-                              update(e.clientX);
-                              const onMove = (e) => update(e.clientX);
-                              const onUp = () => {
-                                window.removeEventListener('mousemove', onMove);
-                                window.removeEventListener('mouseup', onUp);
-                              };
-                              window.addEventListener('mousemove', onMove);
-                              window.addEventListener('mouseup', onUp);
-                            }}
-                            onTouchStart={(e) => {
-                              e.preventDefault();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const update = (touch) => {
-                                const x = Math.max(0, Math.min(touch.clientX - rect.left, rect.width));
-                                setGradcamAlpha(Math.round((x / rect.width) * 20) / 20);
-                              };
-                              update(e.touches[0]);
-                              const onMove = (e) => update(e.touches[0]);
-                              const onEnd = () => {
-                                window.removeEventListener('touchmove', onMove);
-                                window.removeEventListener('touchend', onEnd);
-                              };
-                              window.addEventListener('touchmove', onMove, { passive: false });
-                              window.addEventListener('touchend', onEnd);
-                            }}
-                          >
-                            {/* Track background */}
-                            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[3px] bg-[#3a3a3a]">
-                              {/* Filled portion */}
-                              <div className="h-full bg-white transition-none" style={{ width: `${gradcamAlpha * 100}%` }} />
-                            </div>
-                            {/* Thumb */}
-                            <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border border-black shadow-md"
-                              style={{ left: `${gradcamAlpha * 100}%` }}
-                            />
-                          </div>
-                          <Sliders className="h-3.5 w-3.5 text-[#888888] shrink-0" />
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                </div>
-              ) : (
-                <div className="p-4 border border-[#262626] text-center text-xs text-[#aaaaaa] font-mono-text uppercase">Heatmap not returned from server.</div>
-              )}
             </div>
           </section>
 
-          {/* RIGHT: Clinical Output */}
-          <section className="flex flex-col gap-5">
+          {/* RIGHT COLUMN: Habit History, Symptoms & Image Upload */}
+          <section className="flex flex-col gap-5 sm:gap-6 min-w-0">
+            {/* II & III: Patient Habit, Risk History & Associated Symptoms */}
+            <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6">
+              <CardHeader
+                icon={ClipboardList}
+                title="II. Habit, Risk History & Symptoms"
+                subtitle="Tobacco, alcohol exposure, and clinical symptoms"
+              />
 
-            {/* ── Clinical Result Card ── */}
-            <div className="bg-[#141414] border border-[#262626] p-6">
-              <div className="flex items-center gap-2.5 mb-5 border-b border-[#262626] pb-4">
-                <FileText className="h-4 w-4 text-white" />
-                <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Diagnostic Clinical Photographic Analytics</h2>
-              </div>
+              <div className="flex flex-col gap-4">
+                <HabitRow
+                  label="Smoking"
+                  data={habits.smoking}
+                  options={SMOKING_OPTIONS}
+                  onToggle={(active) => updateHabitToggle("smoking", active)}
+                  onChangeField={(field, val) => updateHabitField("smoking", field, val)}
+                />
 
-              {/* Status row — clean, clinical */}
-              <div className="border border-[#262626] mb-5">
-                {/* Status header strip */}
-                <div className="flex items-center justify-between px-5 py-3 border-b border-[#262626]" style={{ borderLeftWidth: 3, borderLeftColor: triage.color }}>
-                  <div className="flex items-center gap-3">
-                    {isSus
-                      ? <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: triage.color }} />
-                      : <CheckCircle className="h-4 w-4 shrink-0" style={{ color: triage.color }} />}
-                    <span className="font-display uppercase tracking-wider text-white text-xs font-normal">
-                      {isSus ? "Suspicious Mucosal Patterns Detected" : "No Suspicious Patterns Detected"}
-                    </span>
-                  </div>
-                  <span className="text-[9px] font-mono-text uppercase tracking-widest shrink-0 ml-3" style={{ color: triage.color }}>{triage.tier}</span>
-                </div>
-                {/* Quantitative grid */}
-                <div className="grid grid-cols-3 divide-x divide-[#262626]">
-                  <div className="px-5 py-4">
-                    <span className="block text-[9px] text-[#aaaaaa] font-mono-text uppercase tracking-wider mb-1.5">Risk Index</span>
-                    <span className="text-xl font-display" style={{ color: triage.color }}>{analysisResult.suspicion_probability}%</span>
-                  </div>
-                  <div className="px-5 py-4">
-                    <span className="block text-[9px] text-[#aaaaaa] font-mono-text uppercase tracking-wider mb-1.5">Confidence</span>
-                    <span className="text-xl font-display text-white">{analysisResult.confidence}%</span>
-                  </div>
-                  <div className="px-5 py-4">
-                    <span className="block text-[9px] text-[#aaaaaa] font-mono-text uppercase tracking-wider mb-1.5">Threshold</span>
-                    <span className="text-xl font-display text-[#888888]">&ge;{analysisResult.threshold.toFixed(2)}</span>
-                  </div>
-                </div>
-              </div>
+                <HabitRow
+                  label="Smokeless"
+                  data={habits.smokeless}
+                  options={SMOKELESS_OPTIONS}
+                  onToggle={(active) => updateHabitToggle("smokeless", active)}
+                  onChangeField={(field, val) => updateHabitField("smokeless", field, val)}
+                />
 
-              {/* Triage Action — clinical table row */}
-              <div className="border border-[#262626] grid grid-cols-1 sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-[#262626]">
-                <div className="sm:col-span-4 px-5 py-4">
-                  <span className="block text-[9px] text-[#aaaaaa] font-mono-text uppercase tracking-wider mb-1">Recommended Action</span>
-                  <span className="text-xs font-display uppercase tracking-wider font-bold" style={{ color: triage.color }}>{triage.label}</span>
-                </div>
-                <div className="sm:col-span-8 px-5 py-4">
-                  <span className="block text-[9px] text-[#aaaaaa] font-mono-text uppercase tracking-wider mb-1">Clinical Protocol</span>
-                  <p className="text-xs text-[#cccccc] leading-relaxed font-serif-text">{triage.action}</p>
+                <HabitRow
+                  label="Alcohol Consumption"
+                  data={habits.alcohol}
+                  options={null}
+                  onToggle={(active) => updateHabitToggle("alcohol", active)}
+                  onChangeField={(field, val) => updateHabitField("alcohol", field, val)}
+                />
+
+                <div className="pt-2">
+                  <SymptomsMultiSelect
+                    selected={symptoms}
+                    onToggle={toggleSymptom}
+                    onClear={() => setSymptoms([])}
+                  />
                 </div>
               </div>
-
-              {/* Contextual note */}
-              <p className="mt-4 text-xs text-[#aaaaaa] leading-relaxed font-serif-text">
-                {isSus
-                  ? "AI model features indicate structural malignancy or dysplastic characteristics. This result should be corroborated with clinical examination, palpation, and histopathological biopsy before issuing a final diagnosis."
-                  : "Diagnostic pattern analysis reflects normal mucosal epithelial characteristics. Clinical surveillance during routine examinations is sufficient; reassess if lesion persists or changes morphology."}
-              </p>
             </div>
 
-            {/* Doctor Notes */}
-            <div className="bg-[#141414] border border-[#262626] p-6">
-              <div className="flex items-center gap-2.5 mb-4 border-b border-[#262626] pb-4">
-                <FileText className="h-4 w-4 text-white" />
-                <h2 className="text-sm font-display uppercase tracking-wider text-white font-semibold">Pathologist Review Notes</h2>
-              </div>
-              <div className="flex flex-wrap gap-2 mb-3">
-                {NOTE_TEMPLATES.map((t, i) => (
-                  <button key={i} onClick={() => insertNoteTemplate(t)} title={t} className="text-[9px] font-mono-text uppercase tracking-wider border border-[#262626] text-[#aaaaaa] hover:border-white hover:text-white px-2.5 py-1 transition max-w-[190px] truncate">
-                    + {t.substring(0,28)}…
-                  </button>
-                ))}
-              </div>
-              <textarea rows="4" value={doctorNotes} onChange={e=>setDoctorNotes(e.target.value)} placeholder="Add clinical observations, biopsy scheduling, or remarks..." className="w-full bg-transparent border border-[#262626] focus:border-white p-3.5 text-sm text-white placeholder-[#444444] focus:outline-none transition resize-none font-serif-text" />
-            </div>
+            {/* Oral Mucosa Image Upload & Analyze */}
+            <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6 flex-1 flex flex-col">
+              <CardHeader
+                icon={Camera}
+                title="Oral Mucosa Input Source"
+                subtitle="Upload clinical intraoral photograph"
+              />
 
-            {/* Export */}
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button onClick={exportPDFReport} className="w-full bg-transparent hover:bg-white/10 text-white font-mono-text text-[10px] sm:text-xs uppercase tracking-[0.15em] border border-white py-4 px-4 rounded-full transition flex items-center justify-center gap-2.5">
-                <FileDown className="h-4 w-4 shrink-0" />Download Patient PDF Report
-              </button>
-              <button onClick={handleReset} className="w-full bg-transparent hover:bg-white/5 text-[#999999] hover:text-white border border-[#262626] py-4 rounded-full font-mono-text text-xs uppercase tracking-[0.2em] transition">New Case</button>
+              <div className={!imagePreview ? "flex-1 flex flex-col justify-center min-h-[240px]" : ""}>
+                {!imagePreview ? (
+                  <div
+                    className="rounded-[10px] border-2 border-dashed border-[#D3D3D3] dark:border-[#2E3742] hover:border-[#005CA2] dark:hover:border-[#007FDF] bg-[#F8FAFC] dark:bg-[#131920] p-6 sm:p-10 flex flex-col items-center justify-center text-center cursor-pointer group transition"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const f = e.dataTransfer.files[0];
+                      if (f) processFile(f);
+                    }}
+                    onClick={() => document.getElementById("fileIn").click()}
+                  >
+                    <div className="h-14 w-14 rounded-full bg-[#005CA2]/10 dark:bg-[#007FDF]/15 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                      <Upload className="h-7 w-7 text-[#005CA2] dark:text-[#38BDF8]" />
+                    </div>
+                    <p className="text-sm font-semibold text-[#1E293B] dark:text-[#F5F8FB]">
+                      Drag &amp; drop intraoral photograph or click to browse
+                    </p>
+                    <p className="text-xs text-[#64748B] dark:text-[#9CA0A4] mt-1 mb-5">
+                      Supports JPG, JPEG, or PNG images
+                    </p>
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="btn-filled-inverse px-6 inline-flex items-center justify-center text-xs uppercase tracking-wider cursor-pointer"
+                    >
+                      Browse Files
+                      <input
+                        id="fileIn"
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          if (e.target.files[0]) processFile(e.target.files[0]);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="relative overflow-hidden rounded-[10px] bg-black border border-[#D3D3D3] dark:border-[#2E3742]">
+                    <img
+                      src={imagePreview}
+                      alt="Mucosa Preview"
+                      className="w-full h-auto max-h-[320px] object-contain mx-auto block"
+                    />
+                    <div className="absolute top-3 right-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedImage(null);
+                          setImagePreview(null);
+                          setAnalysisResult(null);
+                        }}
+                        className="h-11 w-11 rounded-full bg-white/90 text-[#232324] shadow-iconBtn flex items-center justify-center hover:bg-white transition"
+                        title="Remove image"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {error && (
+                <div className="mt-4 p-3.5 rounded-[8px] bg-[#C0392B]/10 dark:bg-[#F87171]/15 border border-[#C0392B]/30 dark:border-[#F87171]/35 text-[#C0392B] dark:text-[#FCA5A5] flex items-start gap-2.5 text-sm font-medium">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="mt-6 pt-5 border-t border-[#E5E7EB] dark:border-[#2A323B] flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={runDiagnosis}
+                  disabled={analyzing || !selectedImage}
+                  className="btn-primary-clinical flex-1 px-5 text-sm sm:text-base uppercase tracking-wide flex items-center justify-center gap-2"
+                >
+                  {analyzing ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Analyzing Mucosal Patterns...
+                    </>
+                  ) : (
+                    <>
+                      <Activity className="h-4 w-4" />
+                      Run Diagnostic Triage
+                      <ChevronRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="btn-filled-inverse px-6 text-sm uppercase tracking-wide"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
           </section>
         </main>
-      </div>
-    );
-  };
+      ) : (
+        analysisResult &&
+        (() => {
+          const triage = getTriageTier(analysisResult.suspicion_probability, isDark);
+          const isSus = analysisResult.prediction === "Sus";
 
-  return (
-    <div className={`flex-1 flex flex-col bg-black text-[#cccccc] font-serif-text ${theme}`}>
-      <header className="sticky top-0 z-30 border-b border-[#262626] bg-black/90 backdrop-blur-md px-6 py-4 flex items-center justify-between">
-        <h1 className="text-base sm:text-xl font-display uppercase tracking-[0.12em] sm:tracking-[0.25em] text-white font-normal">OralShield</h1>
-        <button onClick={toggleTheme} className="flex items-center justify-center p-2 rounded-full border border-[#262626] hover:bg-white/5 transition text-[#aaaaaa] hover:text-white" title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}>
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
-      </header>
+          return (
+            <div className="flex-1 flex flex-col">
+              {/* Patient Summary Ribbon */}
+              <div className="bg-white dark:bg-[#121820] border-b border-[#DDDDDD] dark:border-[#242D38] px-4 sm:px-6 lg:px-10 py-3">
+                <div className="max-w-[1300px] mx-auto flex flex-wrap items-center justify-between gap-2.5 text-xs font-medium">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0">
+                    <span className="font-bold text-[#005CA2] dark:text-[#38BDF8]">
+                      ID: {patientInfo.id || "Unspecified"}
+                    </span>
+                    {patientInfo.name && (
+                      <span className="font-semibold text-[#1E293B] dark:text-[#F5F8FB]">
+                        {patientInfo.name}
+                      </span>
+                    )}
+                    {(patientInfo.age || patientInfo.gender) && (
+                      <span className="text-[#64748B] dark:text-[#9CA0A4]">
+                        {patientInfo.age ? `${patientInfo.age} yrs` : "-"} / {patientInfo.gender}
+                      </span>
+                    )}
+                    {patientInfo.location && (
+                      <span className="text-[#64748B] dark:text-[#9CA0A4]">{patientInfo.location}</span>
+                    )}
+                    {patientInfo.occupation && (
+                      <span className="text-[#64748B] dark:text-[#9CA0A4]">{patientInfo.occupation}</span>
+                    )}
+                    {lesionSite && (
+                      <span className="text-[#64748B] dark:text-[#9CA0A4]">{lesionSite}</span>
+                    )}
+                  </div>
+                  <span
+                    className="px-3 py-1 rounded-[20px] text-xs font-bold uppercase tracking-wide shrink-0"
+                    style={{ color: triage.color, backgroundColor: triage.bgTint }}
+                  >
+                    {triage.tier}
+                  </span>
+                </div>
+              </div>
 
-      {stage === "intake" ? <IntakeView /> : <ResultsView />}
+              <main className="flex-1 max-w-[1300px] w-full mx-auto px-3 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+                {/* LEFT: Images & Grad-CAM */}
+                <section className="flex flex-col gap-5 sm:gap-6 min-w-0">
+                  <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6">
+                    <CardHeader
+                      icon={Camera}
+                      title="Intraoral Photograph"
+                      subtitle="Original submitted clinical image"
+                    />
+                    <div className="overflow-hidden rounded-[8px] bg-black border border-[#DDDDDD] dark:border-[#2A323B]">
+                      <img
+                        src={imagePreview}
+                        alt="Original"
+                        className="w-full block"
+                        style={{ maxHeight: 260, objectFit: "contain", background: "#000" }}
+                      />
+                    </div>
+                  </div>
 
-      {/* Analyzing overlay */}
+                  <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6 flex-1">
+                    <CardHeader
+                      icon={Layers}
+                      title="Grad-CAM Explainability"
+                      subtitle="Model attention activation map"
+                      action={
+                        <div className="inline-flex rounded-[20px] border border-[#D3D3D3] dark:border-[#35404D] bg-[#F6F6F6] dark:bg-[#131920] p-0.5 shrink-0 self-start">
+                          <button
+                            type="button"
+                            onClick={() => setGradcamMode("sidebyside")}
+                            className={`px-3 py-1.5 rounded-[20px] text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                              gradcamMode === "sidebyside"
+                                ? "bg-[#005CA2] dark:bg-[#0070C9] text-white"
+                                : "text-[#64748B] dark:text-[#9CA0A4]"
+                            }`}
+                          >
+                            <Layers className="h-3.5 w-3.5" />
+                            Side-by-Side
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGradcamMode("overlay")}
+                            className={`px-3 py-1.5 rounded-[20px] text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                              gradcamMode === "overlay"
+                                ? "bg-[#005CA2] dark:bg-[#0070C9] text-white"
+                                : "text-[#64748B] dark:text-[#9CA0A4]"
+                            }`}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Blend
+                          </button>
+                        </div>
+                      }
+                    />
+
+                    {analysisResult.gradcam_image ? (
+                      <div className="flex flex-col gap-4">
+                        {gradcamMode === "sidebyside" && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B] dark:text-[#9CA0A4] text-center mb-1.5">
+                                Original
+                              </p>
+                              <div className="rounded-[8px] border border-[#DDDDDD] dark:border-[#2A323B] overflow-hidden bg-black">
+                                <img src={imagePreview} alt="Original" className="w-full h-auto block" />
+                              </div>
+                            </div>
+                            <div>
+                              <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B] dark:text-[#9CA0A4] text-center mb-1.5">
+                                Heatmap
+                              </p>
+                              <div className="rounded-[8px] border border-[#DDDDDD] dark:border-[#2A323B] overflow-hidden bg-black">
+                                <img
+                                  src={`data:image/jpeg;base64,${analysisResult.gradcam_image}`}
+                                  alt="Gradcam"
+                                  className="w-full h-auto block"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {gradcamMode === "overlay" && (
+                          <>
+                            <div
+                              className="relative rounded-[8px] border border-[#DDDDDD] dark:border-[#2A323B] bg-black overflow-hidden"
+                              style={{ maxHeight: 300 }}
+                            >
+                              <img
+                                src={imagePreview}
+                                alt="Base"
+                                className="w-full block"
+                                style={{ maxHeight: 300, objectFit: "contain" }}
+                              />
+                              <img
+                                src={`data:image/jpeg;base64,${analysisResult.gradcam_image}`}
+                                alt="Overlay"
+                                style={{ opacity: gradcamAlpha }}
+                                className="absolute inset-0 w-full h-full object-contain transition-opacity duration-200"
+                              />
+                            </div>
+                            <div className="rounded-[8px] bg-[#F8FAFC] dark:bg-[#222933] border border-[#E2E8F0] dark:border-[#2A323B] p-3.5 flex flex-col gap-2">
+                              <div className="flex justify-between text-xs font-semibold text-[#64748B] dark:text-[#9CA0A4]">
+                                <span>Original</span>
+                                <span className="text-[#005CA2] dark:text-[#38BDF8]">
+                                  Blend {Math.round(gradcamAlpha * 100)}%
+                                </span>
+                                <span>Heatmap</span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <Eye className="h-4 w-4 text-[#64748B] dark:text-[#9CA0A4] shrink-0" />
+                                <div
+                                  className="flex-1 relative flex items-center cursor-grab active:cursor-grabbing select-none"
+                                  style={{ height: 28 }}
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const update = (clientX) => {
+                                      const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+                                      setGradcamAlpha(Math.round((x / rect.width) * 20) / 20);
+                                    };
+                                    update(e.clientX);
+                                    const onMove = (ev) => update(ev.clientX);
+                                    const onUp = () => {
+                                      window.removeEventListener("mousemove", onMove);
+                                      window.removeEventListener("mouseup", onUp);
+                                    };
+                                    window.addEventListener("mousemove", onMove);
+                                    window.addEventListener("mouseup", onUp);
+                                  }}
+                                  onTouchStart={(e) => {
+                                    e.preventDefault();
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const update = (touch) => {
+                                      const x = Math.max(0, Math.min(touch.clientX - rect.left, rect.width));
+                                      setGradcamAlpha(Math.round((x / rect.width) * 20) / 20);
+                                    };
+                                    update(e.touches[0]);
+                                    const onMove = (ev) => update(ev.touches[0]);
+                                    const onEnd = () => {
+                                      window.removeEventListener("touchmove", onMove);
+                                      window.removeEventListener("touchend", onEnd);
+                                    };
+                                    window.addEventListener("touchmove", onMove, { passive: false });
+                                    window.addEventListener("touchend", onEnd);
+                                  }}
+                                >
+                                  <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-[#D3D3D3] dark:bg-[#35404D]">
+                                    <div
+                                      className="h-full rounded-full bg-[#005CA2] dark:bg-[#007FDF]"
+                                      style={{ width: `${gradcamAlpha * 100}%` }}
+                                    />
+                                  </div>
+                                  <div
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[#005CA2] dark:bg-[#007FDF] border-2 border-white shadow-md"
+                                    style={{ left: `${gradcamAlpha * 100}%` }}
+                                  />
+                                </div>
+                                <Sliders className="h-4 w-4 text-[#64748B] dark:text-[#9CA0A4] shrink-0" />
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-4 rounded-[8px] border border-[#DDDDDD] dark:border-[#2A323B] text-center text-sm text-[#64748B] dark:text-[#9CA0A4]">
+                        Heatmap not returned from server.
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* RIGHT: Diagnostic Analytics & Clinical Protocol */}
+                <section className="flex flex-col gap-5 sm:gap-6 min-w-0">
+                  <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6">
+                    <CardHeader
+                      icon={FileText}
+                      title="VII. Diagnostic Analytics"
+                      subtitle="Risk stratification and clinical protocol"
+                    />
+
+                    {/* Risk Status Card */}
+                    <div className="rounded-[10px] border border-[#E2E8F0] dark:border-[#2A323B] overflow-hidden mb-5">
+                      <div
+                        className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[#E2E8F0] dark:border-[#2A323B]"
+                        style={{
+                          backgroundColor: triage.bgTint,
+                          borderLeftWidth: 4,
+                          borderLeftColor: triage.color
+                        }}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {isSus ? (
+                            <AlertTriangle className="h-5 w-5 shrink-0" style={{ color: triage.color }} />
+                          ) : (
+                            <CheckCircle className="h-5 w-5 shrink-0" style={{ color: triage.color }} />
+                          )}
+                          <span className="font-bold text-sm text-[#0F172A] dark:text-[#F5F8FB] leading-snug">
+                            {triage.interpretation}
+                          </span>
+                        </div>
+                        <span
+                          className="text-xs font-bold uppercase tracking-wide shrink-0 ml-2"
+                          style={{ color: triage.color }}
+                        >
+                          {triage.tier}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] dark:divide-[#2A323B] bg-white dark:bg-[#131920]">
+                        <div className="px-2.5 sm:px-4 py-3.5 sm:py-4">
+                          <span className="block text-[11px] sm:text-xs font-medium text-[#64748B] dark:text-[#9CA0A4] mb-1">
+                            Risk Index
+                          </span>
+                          <span className="text-lg sm:text-2xl font-bold" style={{ color: triage.color }}>
+                            {analysisResult.suspicion_probability}%
+                          </span>
+                        </div>
+                        <div className="px-2.5 sm:px-4 py-3.5 sm:py-4">
+                          <span className="block text-[11px] sm:text-xs font-medium text-[#64748B] dark:text-[#9CA0A4] mb-1">
+                            Confidence
+                          </span>
+                          <span className="text-lg sm:text-2xl font-bold text-[#0F172A] dark:text-[#F5F8FB]">
+                            {analysisResult.confidence}%
+                          </span>
+                        </div>
+                        <div className="px-2.5 sm:px-4 py-3.5 sm:py-4">
+                          <span className="block text-[11px] sm:text-xs font-medium text-[#64748B] dark:text-[#9CA0A4] mb-1">
+                            Threshold
+                          </span>
+                          <span className="text-lg sm:text-2xl font-bold text-[#64748B] dark:text-[#9CA0A4]">
+                            &ge;{analysisResult.threshold.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Protocol Table */}
+                    <div className="rounded-[10px] border border-[#E2E8F0] dark:border-[#2A323B] divide-y divide-[#E2E8F0] dark:divide-[#2A323B] bg-[#F8FAFC] dark:bg-[#222933]">
+                      <div className="px-4 py-3.5">
+                        <span className="block text-xs font-bold uppercase tracking-wide text-[#64748B] dark:text-[#9CA0A4] mb-1">
+                          Recommended Action
+                        </span>
+                        <p className="text-sm font-bold" style={{ color: triage.color }}>
+                          {triage.action}
+                        </p>
+                      </div>
+                      <div className="px-4 py-3.5">
+                        <span className="block text-xs font-bold uppercase tracking-wide text-[#64748B] dark:text-[#9CA0A4] mb-1">
+                          Clinical Protocol
+                        </span>
+                        <p className="text-sm text-[#383636] dark:text-[#E2E8F0] leading-relaxed">
+                          {triage.protocol}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Pathologist Review Notes */}
+                  <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card dark:shadow-[0_8px_24px_rgba(0,0,0,0.35)] dark:border dark:border-[#2A323B] p-4 sm:p-6">
+                    <CardHeader
+                      icon={FileText}
+                      title="Pathologist Review Notes"
+                      subtitle="Quick clinical templates and remarks"
+                    />
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {NOTE_TEMPLATES.map((t, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => insertNoteTemplate(t)}
+                          title={t}
+                          className="text-xs font-medium rounded-[6px] border border-[#E2E8F0] dark:border-[#2E3742] bg-[#F8FAFC] dark:bg-[#131920] text-[#475569] dark:text-[#CBD5E1] hover:border-[#005CA2] dark:hover:border-[#007FDF] hover:text-[#005CA2] dark:hover:text-white px-3 py-1.5 transition max-w-full sm:max-w-[230px] truncate"
+                        >
+                          + {t}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      rows="4"
+                      value={doctorNotes}
+                      onChange={(e) => setDoctorNotes(e.target.value)}
+                      placeholder="Add clinical observations, biopsy scheduling, or remarks..."
+                      className="clinical-input w-full resize-none"
+                    />
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <button
+                      type="button"
+                      onClick={exportPDFReport}
+                      className="btn-primary-clinical flex-1 px-5 text-sm sm:text-base uppercase tracking-wide flex items-center justify-center gap-2"
+                    >
+                      <FileDown className="h-4 w-4 shrink-0" />
+                      Download Patient PDF Report
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="btn-filled-inverse px-6 text-sm uppercase tracking-wide"
+                    >
+                      New Case
+                    </button>
+                  </div>
+                </section>
+              </main>
+            </div>
+          );
+        })()
+      )}
+
+      {/* Analyzing Overlay */}
       {analyzing && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center z-50">
-          <div className="relative h-20 w-20 flex items-center justify-center mb-6">
-            <div className="absolute inset-0 rounded-full border-2 border-white/10 border-t-white animate-spin" />
-            <Activity className="h-8 w-8 text-white animate-pulse" />
+        <div className="fixed inset-0 bg-[#0A1015]/75 backdrop-blur-sm flex flex-col items-center justify-center z-50 px-4">
+          <div className="bg-white dark:bg-[#191E23] dark:border dark:border-[#2A323B] rounded-[12px] shadow-card p-8 max-w-sm w-full flex flex-col items-center text-center">
+            <div className="relative h-16 w-16 flex items-center justify-center mb-5">
+              <div className="absolute inset-0 rounded-full border-4 border-[#005CA2]/20 dark:border-[#007FDF]/20 border-t-[#005CA2] dark:border-t-[#007FDF] animate-spin" />
+              <Activity className="h-7 w-7 text-[#005CA2] dark:text-[#38BDF8]" />
+            </div>
+            <h3 className="text-lg font-bold uppercase tracking-wide text-[#0F172A] dark:text-[#F5F8FB]">
+              Analyzing Image
+            </h3>
+            <p className="text-sm text-[#64748B] dark:text-[#9CA0A4] mt-2">
+              Processing intraoral photograph through diagnostic screening model...
+            </p>
           </div>
-          <h3 className="font-display uppercase tracking-[0.3em] text-white text-sm">Analyzing</h3>
-          <p className="text-xs text-[#999999] mt-2 font-serif-text italic max-w-xs text-center">Processing intraoral photograph through diagnostic model...</p>
         </div>
       )}
 
-      <footer className="border-t border-[#262626] bg-black py-6 px-6 mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-[#444444] font-serif-text">
-          <span className="italic">&copy; {new Date().getFullYear()} OralShield Diagnostic Suite. Developed in partnership with Clinical Hospital Research Network.</span>
-          <span className="font-display uppercase tracking-[0.35em] text-[#999999] font-normal">OralShield</span>
+      {/* Footer */}
+      <footer className="bg-white dark:bg-[#121820] border-t border-[#DDDDDD] dark:border-[#242D38] py-5 px-4 sm:px-6 lg:px-10 mt-auto">
+        <div className="max-w-[1300px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#9CA0A4] text-center sm:text-left">
+          <span>
+            &copy; {new Date().getFullYear()} OralShield AI Diagnostic Suite. Clinical Screening &amp; Triage Assistant.
+          </span>
+          <span className="font-bold uppercase tracking-wider text-[#005CA2] dark:text-[#38BDF8]">
+            OralShield AI
+          </span>
         </div>
       </footer>
     </div>
