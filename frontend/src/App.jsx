@@ -1,10 +1,12 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, Suspense, lazy } from "react";
 import {
   Shield, Activity, Camera, Upload, FileText, AlertTriangle, CheckCircle,
   RefreshCw, UserCheck, FileDown, Eye, Sliders, MapPin, ClipboardList,
-  Layers, ArrowLeft, ChevronRight, ChevronDown, Sun, Moon, X, Check
+  Layers, ArrowLeft, ChevronRight, ChevronDown, Sun, Moon, X, Check, Box
 } from "lucide-react";
 import { jsPDF } from "jspdf";
+
+const OralCavityDiagram = lazy(() => import("./components/OralCavityDiagram"));
 
 const NOTE_TEMPLATES = [
   "Referred for urgent incisional biopsy – Head & Neck Oncology.",
@@ -424,6 +426,7 @@ export default function App() {
   });
 
   const [lesionSite, setLesionSite] = useState("");
+  const [showLesionDiagram, setShowLesionDiagram] = useState(false);
   const [lesionDuration, setLesionDuration] = useState("");
   const [lesionColor, setLesionColor] = useState("");
   const [lesionMorphology, setLesionMorphology] = useState("");
@@ -975,18 +978,28 @@ export default function App() {
               <div className="flex flex-col gap-6">
                 <div>
                   <label className="clinical-label">Anatomical Lesion Site</label>
-                  <select
-                    value={lesionSite}
-                    onChange={(e) => setLesionSite(e.target.value)}
-                    className="clinical-input w-full cursor-pointer"
-                  >
-                    <option value="">-- Select Site --</option>
-                    {LESION_SITES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <select
+                      value={lesionSite}
+                      onChange={(e) => setLesionSite(e.target.value)}
+                      className="clinical-input flex-1 cursor-pointer"
+                    >
+                      <option value="">-- Select Site --</option>
+                      {LESION_SITES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setShowLesionDiagram(true)}
+                      className="btn-filled-inverse px-4 text-xs sm:text-[13px] inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
+                    >
+                      <Box className="h-4 w-4 text-[#005CA2] dark:text-[#38BDF8]" />
+                      <span>Choose from Diagram</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-[#F1F5F9] dark:border-[#252D37]">
@@ -1562,6 +1575,26 @@ export default function App() {
             </div>
           );
         })()
+      )}
+
+      {/* Interactive 3D Oral Cavity Diagram Modal (lazy-loaded on click) */}
+      {showLesionDiagram && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#0A1015]/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-[#191E23] rounded-[12px] shadow-card p-6 flex items-center gap-3 text-sm font-semibold text-[#0F172A] dark:text-[#F5F8FB]">
+                <RefreshCw className="h-5 w-5 text-[#005CA2] animate-spin" />
+                Loading Oral Cavity Diagram...
+              </div>
+            </div>
+          }
+        >
+          <OralCavityDiagram
+            selectedSite={lesionSite}
+            onSelectSite={(site) => setLesionSite(site)}
+            onClose={() => setShowLesionDiagram(false)}
+          />
+        </Suspense>
       )}
 
       {/* Analyzing Overlay */}
