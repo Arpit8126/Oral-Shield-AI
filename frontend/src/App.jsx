@@ -177,6 +177,105 @@ function CardHeader({ icon: Icon, title, subtitle, action }) {
   );
 }
 
+function ClinicalSelect({ value, options, onChange, placeholder = "-- Select --", className = "" }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((p) => !p)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className="clinical-input w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+      >
+        <span
+          className={`truncate text-sm ${
+            value
+              ? "text-[#1E293B] dark:text-[#F5F8FB] font-medium"
+              : "text-[#7A7A7A] dark:text-[#7E8A97] font-normal"
+          }`}
+        >
+          {value || placeholder}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#64748B] dark:text-[#9CA0A4] transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute z-30 mt-1.5 w-full rounded-[8px] border border-[#D3D3D3] dark:border-[#2E3742] bg-white dark:bg-[#191E23] shadow-card max-h-64 overflow-y-auto py-1.5"
+        >
+          {placeholder && (
+            <button
+              type="button"
+              role="option"
+              aria-selected={!value}
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+              className={`w-full px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between gap-2 transition ${
+                !value
+                  ? "bg-[#005CA2]/10 dark:bg-[#007FDF]/20 text-[#005CA2] dark:text-[#F5F8FB] font-semibold"
+                  : "text-[#64748B] dark:text-[#9CA0A4] hover:bg-[#F6F6F6] dark:hover:bg-[#222933]"
+              }`}
+            >
+              <span>{placeholder}</span>
+              {!value && <Check className="h-4 w-4 text-[#005CA2] dark:text-[#38BDF8] shrink-0" />}
+            </button>
+          )}
+          {options.map((opt) => {
+            const isSelected = value === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt);
+                  setOpen(false);
+                }}
+                className={`w-full px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between gap-2 transition ${
+                  isSelected
+                    ? "bg-[#005CA2]/10 dark:bg-[#007FDF]/20 text-[#005CA2] dark:text-[#F5F8FB] font-semibold"
+                    : "text-[#383636] dark:text-[#CBD5E1] font-medium hover:bg-[#F6F6F6] dark:hover:bg-[#222933]"
+                }`}
+              >
+                <span className="truncate">{opt}</span>
+                {isSelected && <Check className="h-4 w-4 text-[#005CA2] dark:text-[#38BDF8] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HabitRow({ label, data, options, onToggle, onChangeField }) {
   return (
     <div className="rounded-[10px] border border-[#E2E8F0] dark:border-[#2A323B] bg-[#F8FAFC] dark:bg-[#222933] p-4">
@@ -238,18 +337,12 @@ function HabitRow({ label, data, options, onToggle, onChangeField }) {
               <label className="block text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] mb-1.5">
                 Duration (Years)
               </label>
-              <select
+              <ClinicalSelect
                 value={data.duration}
-                onChange={(e) => onChangeField("duration", e.target.value)}
-                className="clinical-input w-full cursor-pointer"
-              >
-                <option value="">-- Select Duration --</option>
-                {HABIT_DURATIONS.map((dur) => (
-                  <option key={dur} value={dur}>
-                    {dur}
-                  </option>
-                ))}
-              </select>
+                options={HABIT_DURATIONS}
+                onChange={(val) => onChangeField("duration", val)}
+                placeholder="-- Select Duration --"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] mb-1.5">
@@ -932,15 +1025,12 @@ export default function App() {
 
                 <div>
                   <label className="clinical-label">Gender</label>
-                  <select
+                  <ClinicalSelect
                     value={patientInfo.gender}
-                    onChange={(e) => setPatientInfo((p) => ({ ...p, gender: e.target.value }))}
-                    className="clinical-input w-full cursor-pointer"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
+                    options={["Male", "Female", "Other"]}
+                    onChange={(val) => setPatientInfo((p) => ({ ...p, gender: val }))}
+                    placeholder=""
+                  />
                 </div>
 
                 <div>
@@ -979,18 +1069,13 @@ export default function App() {
                 <div>
                   <label className="clinical-label">Anatomical Lesion Site</label>
                   <div className="flex flex-col sm:flex-row gap-2.5">
-                    <select
+                    <ClinicalSelect
                       value={lesionSite}
-                      onChange={(e) => setLesionSite(e.target.value)}
-                      className="clinical-input flex-1 cursor-pointer"
-                    >
-                      <option value="">-- Select Site --</option>
-                      {LESION_SITES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
+                      options={LESION_SITES}
+                      onChange={(val) => setLesionSite(val)}
+                      placeholder="-- Select Site --"
+                      className="flex-1"
+                    />
                     <button
                       type="button"
                       onClick={() => setShowLesionDiagram(true)}
